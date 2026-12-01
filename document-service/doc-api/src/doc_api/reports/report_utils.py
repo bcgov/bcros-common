@@ -47,7 +47,7 @@ REPORT_FILES = {"index.html": "", "header.html": "", "footer.html": ""}
 CERTIFIED_COPY_PATH_LEGACY: str = "{templates}/static/certified-copy-legacy.png"
 CERTIFIED_COPY_PATH: str = "{templates}/static/certified-copy.png"
 FORM_STAMP_PATH: str = "{templates}/static/form-stamp.jpeg"
-COURT_ORDER_STAMP_PATH: str = "{templates}/static/court-order-stamp.png"
+COURT_ORDER_STAMP_PATH: str = "{templates}/static/court-order-stamp.svg"
 CERTIFIED_COPY_TEXT_POINT_LEGACY = pymupdf.Point(423, 212)
 CERTIFIED_COPY_IMAGE_RECT_LEGACY = pymupdf.Rect(450.0, 145.0, 525.0, 205.0)
 CERTIFIED_COPY_TEXT_POINT_CONVERSION = pymupdf.Point(195, 212)
@@ -207,9 +207,9 @@ class Config:  # pylint: disable=too-few-public-methods
         if cls.COURT_ORDER_STAMP_DATA is None:
             template_path: str = current_app.config.get("REPORT_TEMPLATE_PATH")
             image_file = COURT_ORDER_STAMP_PATH.format(templates=template_path)
-            with open(image_file, "rb") as image_data_file:
-                cls.COURT_ORDER_STAMP_DATA = image_data_file.read()
-                image_data_file.close()
+            svg_doc = pymupdf.open(image_file)
+            pdf_bytes = svg_doc.convert_to_pdf()
+            cls.COURT_ORDER_STAMP_DATA = pymupdf.open("pdf", pdf_bytes)
         return cls.COURT_ORDER_STAMP_DATA
 
 
@@ -617,7 +617,7 @@ def add_doc_court_order_stamp(doc_data: bytes, stamp_config: dict, filing_ts=Non
     image_rect = pymupdf.Rect(
         config_rect.get("coordX1"), config_rect.get("coordY1"), config_rect.get("coordX2"), config_rect.get("coordY2")
     )
-    page.insert_image(image_rect, stream=image_data)
+    page.show_pdf_page(image_rect, image_data, 0)
     page.insert_text(point, "Filed", fontsize=10, fontname="Helvetica-Bold", color=(0, 0, 0))  # Black color
     x_coord += pymupdf.get_text_length("Filed", fontname="Helvetica-Bold", fontsize=10)
     point = pymupdf.Point(x_coord, y_coord)

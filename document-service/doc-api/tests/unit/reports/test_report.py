@@ -294,7 +294,8 @@ def test_add_court_order_stamp(session, client, jwt):
     add_text = " on " + report_utils.get_court_order_stamp_date() + " |"
     # print(f"stamp date={add_text}")
     image_rect = pymupdf.Rect(275.0, 5.0, 440.0, 20.0) # pymupdf.Rect(510.0, 10.0, 585.0, 70.0)
-    page.insert_image(image_rect, stream=image_data)
+    # page.insert_image(image_rect, stream=image_data)
+    page.show_pdf_page(image_rect, image_data, 0)
     page.insert_text(point, "Filed", fontsize=10, fontname="Helvetica-Bold", color=(0, 0, 0)) # Black color
     x_coord += pymupdf.get_text_length("Filed", fontname="Helvetica-Bold", fontsize=10)
     point = pymupdf.Point(x_coord, 17)
