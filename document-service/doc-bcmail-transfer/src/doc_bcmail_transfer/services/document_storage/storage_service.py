@@ -44,6 +44,7 @@ class GoogleStorageService(StorageService):  # pylint: disable=too-few-public-me
         """Set up the service"""
         GoogleStorageService.GCP_BUCKET_ID_BUS = config.GCP_CS_BUCKET_ID_BUS
         GoogleStorageService.GCP_BUCKET_ID_BCMAIL = config.GCP_CS_BUCKET_ID_BCMAIL
+        logger.info(f"Buckets bus={config.GCP_CS_BUCKET_ID_BUS} bcmail={config.GCP_CS_BUCKET_ID_BCMAIL}")
 
     @classmethod
     def get_document(cls, name: str, doc_type: str = None):
@@ -141,7 +142,7 @@ class GoogleStorageService(StorageService):  # pylint: disable=too-few-public-me
         blob = bucket.blob(name)
         if method == HTTP_POST:
             media_type: str = content_type if content_type else CONTENT_TYPE_PDF
-            blob.upload_from_string(data=data, content_type=media_type)
+            blob.upload_from_string(data=data, content_type=media_type, timeout=180.0)
             return blob.time_created
         if method == HTTP_GET:
             contents = blob.download_as_bytes()
@@ -184,7 +185,7 @@ class GoogleStorageService(StorageService):  # pylint: disable=too-few-public-me
         raw_data,
         available_days: int = 7,
     ):
-        """Save a job status csv to the business bucket with the binary data as the file contents. Return a link."""
+        """Save a job status csv to the business bucket. Return a link."""
         try:
             logger.info(f"Saving status csv file to cloud storage, name={name}.")
             credentials = GoogleAuthService.get_credentials()
