@@ -49,7 +49,19 @@ class Database:  # pylint: disable=too-few-public-methods
     def init_app(config: Config):
         """Set up the job database connections and cursors."""
         logger.info("Job getting doc database connection and cursor.")
-        Database.doc_db_conn = psycopg2.connect(dsn=config.DOC_DB_URI)
+        if config.DOC_ENGINE:
+            Database.doc_db_conn = config.DOC_ENGINE.raw_connection()
+        elif config.DB_HOST:
+            # Need to do this with IAM token long passwords.
+            Database.doc_db_conn = psycopg2.connect(
+                host=config.DB_HOST,
+                port=config.DB_PORT,
+                dbname=config.DB_NAME,
+                user=config.DB_USER,
+                password=config.DB_PASSWORD,
+            )
+        else:
+            Database.doc_db_conn = psycopg2.connect(dsn=config.DOC_DB_URI)
         Database.doc_db_cursor = Database.doc_db_conn.cursor()
 
     @staticmethod

@@ -14,6 +14,7 @@
 """This module executes all the job steps."""
 import copy
 import json
+import re
 import shutil
 import stat
 import sys
@@ -27,6 +28,7 @@ from pathlib import Path
 import paramiko
 import psycopg2
 import pytz
+from cloud_sql_connector import close_connector
 
 from doc_bcmail_transfer.config import Config
 from doc_bcmail_transfer.database import Database
@@ -180,7 +182,7 @@ def sftp_connect(config: Config):
     # Adjust the transport windows to handle large data chunks safely
     transport.default_max_packet_size = 100000000  # 32768
     transport.default_window_size = 100000000  # paramiko.common.MAX_WINDOW_SIZE
-    transport.packetizer.REKEY_BYTES = pow(2, 40)    # Postpone byte rekeying
+    transport.packetizer.REKEY_BYTES = pow(2, 40)  # Postpone byte rekeying
     transport.packetizer.REKEY_PACKETS = pow(2, 40)  # Postpone packet rekeying
     return ssh
 
@@ -206,15 +208,21 @@ def sftp_upload_to_bcmail_bucket(sftp, current_dir: str, counter: int, entry) ->
     status_msg = f"File# {counter} name={entry.filename} size={entry.st_size} bytes."
     file_info = copy.deepcopy(FILE_SUMMARY)
     try:
-        file_info["bcmail_filename"] = entry.filename
+        fname: str = str(entry.filename).upper().replace(".PDF", ".pdf")
+        file_info["bcmail_filename"] = fname
         file_info["bcmail_dirname"] = current_dir
         file_info["bcmail_filesize"] = entry.st_size
-        file_info["bcmail_identifier"] = str(entry.filename).removesuffix(".pdf").replace(" ", "")
-        fname: str = file_info.get("bcmail_filename")
+        # LP/SP/GP may have a different format: dash insted of space character, or 2 digit year prefix.
+        # Requirement: do not modify 2 digit year prefix - let the DRS endpoint handle the doc class mapping.
+        # The BCMail format convention is the entity type prefix followed by a space character.
+        # Known exceptions are handled here.
         if fname.startswith("BC") and not fname.startswith("BC "):
             fname = fname.replace("BC", "BC ")
         elif fname.startswith("C") and not fname.startswith("C "):
             fname = fname.replace("C", "C ")
+        elif re.match(r"^[A-Z]{2,3}-", fname):
+            fname = fname.replace("-", " ", 1)
+        file_info["bcmail_identifier"] = fname.removesuffix(".pdf").replace(" ", "")
         # Upload file to DRS bucket.
         remote_file = sftp.open(entry.filename, "rb")
         remote_file.prefetch(max_concurrent_requests=32)
@@ -509,3 +517,6 @@ def job(config: Config):
     finally:
         # Clean up: Close the database cursor and connection
         Database.close_app()
+        if config.DOC_ENGINE:
+            config.DOC_ENGINE.dispose()
+            close_connector()
