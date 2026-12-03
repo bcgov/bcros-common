@@ -57,6 +57,12 @@ PROVIDER_FLAGS: dict[str, tuple[FeatureFlag, str | None]] = {
     ),
 }
 
+# GC Notify cannot render HTML bodies, so HTML email selected for these providers is sent via SMTP instead.
+GC_NOTIFY_PROVIDERS = frozenset({
+    Notification.NotificationProvider.GC_NOTIFY,
+    Notification.NotificationProvider.HOUSING,
+})
+
 # Hold flags and their fallback config keys: when on, new notifications for that channel are stored as HELD
 # (not published) and the resend job skips the channel; once off, the resend job releases HELD notifications.
 EMAIL_HOLD_FLAG: tuple[FeatureFlag, str] = (FeatureFlag.QUEUE_EMAILS, "QUEUE_EMAILS")
@@ -104,7 +110,7 @@ class NotifyService:
         product = notification_request._product if notification_request else None
         if not isinstance(request_by, str) and product != STRR_REQUEST_IDENTIFIER:
             logger.warning(f"Invalid request_by parameter type: {type(request_by)}, using the default provider")
-            return cls._get_default_provider()
+            return cls._smtp_for_gc_notify_html(cls._get_default_provider(), content_body)
 
         # Rule-based provider selection. Business/technical rules take precedence;
         # otherwise the default provider is resolved from the feature flags.
@@ -138,14 +144,22 @@ class NotifyService:
                     # the provider lazily (e.g. based on feature flags).
                     resolved_provider = provider() if callable(provider) else provider
                     logger.debug(f"Using {reason}")
-                    return resolved_provider
+                    return cls._smtp_for_gc_notify_html(resolved_provider, content_body)
             except Exception as e:
                 logger.error(f"Error evaluating provider rule for {reason}, defaulting to SMTP: {e}")
                 return Notification.NotificationProvider.SMTP
 
-        default_provider = cls._get_default_provider()
+        default_provider = cls._smtp_for_gc_notify_html(cls._get_default_provider(), content_body)
         logger.debug(f"Using default provider: {default_provider}")
         return default_provider
+
+    @classmethod
+    def _smtp_for_gc_notify_html(cls, provider: str, content_body: str | None) -> str:
+        """Return SMTP instead of a GC Notify provider when the body contains HTML."""
+        if provider in GC_NOTIFY_PROVIDERS and content_body and cls._contains_html(content_body):
+            logger.debug(f"Using SMTP provider for HTML content instead of {provider}")
+            return Notification.NotificationProvider.SMTP
+        return provider
 
     @classmethod
     def _get_housing_provider(cls) -> str:
@@ -690,6 +704,10 @@ class NotifyService:
         """
         try:
             provider = NotifyService._resolve_resend_provider(notification.provider_code)
+            if provider in GC_NOTIFY_PROVIDERS:
+                contents = notification.content if isinstance(notification.content, list) else []
+                body = contents[0].body if contents else None
+                provider = NotifyService._smtp_for_gc_notify_html(provider, body)
             if not provider:
                 logger.warning(
                     f"Provider {notification.provider_code} is disabled by feature flag - "
