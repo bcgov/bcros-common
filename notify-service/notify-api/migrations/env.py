@@ -92,17 +92,22 @@ def run_migrations_online():
     connectable = get_engine()
 
     with connectable.connect() as connection:
+        schema = current_app.config.get("DB_SCHEMA", "public")
+        configure_args = current_app.extensions["migrate"].configure_args.copy()
+        configure_args["version_table_schema"] = schema
 
         context.configure(
             connection=connection,
             target_metadata=get_metadata(),
             process_revision_directives=process_revision_directives,
-            **current_app.extensions["migrate"].configure_args,
+            **configure_args,
         )
 
         with context.begin_transaction():
             owner_role = Config.NOTIFY_DATABASE_OWNER
             connection.execute(text(f"SET ROLE {owner_role};"))
+            quoted_schema = connection.dialect.identifier_preparer.quote(schema)
+            connection.execute(text(f"SET LOCAL search_path TO {quoted_schema};"))
             result = connection.execute(text("SELECT current_user, session_user;"))
             logger.info(f"User running migration is: {result.fetchone()}")
             context.run_migrations()

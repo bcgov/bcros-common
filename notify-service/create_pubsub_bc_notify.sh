@@ -6,6 +6,7 @@
 # Settings are copied from the existing GC Notify subscription in each project:
 # push service account/audience, ack deadline, retry backoff, retention, dead-letter
 # topic and IAM bindings. Existing topics and subscriptions are left untouched.
+# Push endpoints use the project-number URL advertised by each Cloud Run service.
 #
 # Usage:
 #   ./create_pubsub_bc_notify.sh [env]          # env: dev | test | sandbox | prod (default: all)
@@ -42,10 +43,22 @@ for ENV in "${ENVS[@]}"; do
   echo "Processing Project: $PROJECT_ID (Environment: $ENV)"
   echo "=========================================================="
 
-  BASE_URL=$("$GCLOUD" run services describe "notify-delivery-${ENV}" --project="$PROJECT_ID" \
-    --region="$REGION" --format="value(status.url)" 2>/dev/null || true)
-  if [[ -z "$BASE_URL" ]]; then
-    echo "    [Error] Cloud Run service notify-delivery-${ENV} not found. Skipping project."
+  SERVICE_NAME="notify-delivery-${ENV}"
+  if ! SERVICE_INFO=$("$GCLOUD" run services describe "$SERVICE_NAME" --project="$PROJECT_ID" \
+    --region="$REGION" --format="value(metadata.namespace,metadata.annotations.'run.googleapis.com/urls')"); then
+    echo "    [Error] Could not describe Cloud Run service $SERVICE_NAME. Skipping project." >&2
+    continue
+  fi
+
+  IFS=$'\t' read -r PROJECT_NUMBER SERVICE_URLS <<< "$SERVICE_INFO"
+  if [[ ! "$PROJECT_NUMBER" =~ ^[0-9]+$ ]]; then
+    echo "    [Error] Project number unavailable for $SERVICE_NAME. Skipping project." >&2
+    continue
+  fi
+
+  BASE_URL="https://${SERVICE_NAME}-${PROJECT_NUMBER}.${REGION}.run.app"
+  if [[ "$SERVICE_URLS" != *"\"${BASE_URL}\""* ]]; then
+    echo "    [Error] Regional URL $BASE_URL is not advertised by $SERVICE_NAME. Skipping project." >&2
     continue
   fi
   echo "    notify-delivery URL: $BASE_URL"
