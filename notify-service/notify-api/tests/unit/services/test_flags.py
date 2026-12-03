@@ -263,6 +263,36 @@ class TestResendToggles:
 
     @staticmethod
     @pytest.mark.parametrize(
+        ("stored", "values"),
+        [
+            (Notification.NotificationProvider.BC_NOTIFY, {FeatureFlag.BC_NOTIFY: False, FeatureFlag.GC_NOTIFY: True}),
+            (
+                Notification.NotificationProvider.BC_NOTIFY_HOUSING,
+                {FeatureFlag.BC_NOTIFY_HOUSING: False, FeatureFlag.GC_NOTIFY: True},
+            ),
+            (Notification.NotificationProvider.GC_NOTIFY, {FeatureFlag.GC_NOTIFY: True}),
+        ],
+    )
+    def test_republish_html_to_gc_notify_uses_smtp(app, stored, values):
+        """HTML email that would be resent through GC Notify is resent through SMTP instead."""
+        values = {FeatureFlag.BC_NOTIFY: True, FeatureFlag.BC_NOTIFY_HOUSING: True, **values}
+        notification = Mock(id=1, provider_code=stored, retry_count=0, content=[Mock(body="<p>Hello</p>")])
+
+        with (
+            app.app_context(),
+            _flag_values(values),
+            patch.object(NotifyService, "_get_delivery_topic", return_value="topic") as get_topic,
+            patch("notify_api.services.notify_service.queue"),
+            patch("notify_api.services.notify_service.GcpQueue"),
+            patch.object(NotifyService, "_update_notification_status") as update_status,
+        ):
+            assert NotifyService._republish_single_notification(notification) is True
+
+        get_topic.assert_called_once_with(Notification.NotificationProvider.SMTP)
+        assert update_status.call_args.args[1] == Notification.NotificationProvider.SMTP
+
+    @staticmethod
+    @pytest.mark.parametrize(
         ("stored", "flag"),
         [
             (Notification.NotificationProvider.BC_NOTIFY_SMS, FeatureFlag.BC_NOTIFY_SMS),

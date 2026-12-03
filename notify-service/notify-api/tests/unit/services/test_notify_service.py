@@ -818,10 +818,40 @@ class TestNotifyServiceQueueOperations:
             )
             # Short HTML without an image does not force SMTP.
             assert NotifyService.get_provider("test", "<!-- comment -->") == Notification.NotificationProvider.GC_NOTIFY
+            # GC Notify cannot render HTML, so any HTML tags force SMTP.
             assert (
                 NotifyService.get_provider("test", "<script>alert('test')</script>")
-                == Notification.NotificationProvider.GC_NOTIFY
+                == Notification.NotificationProvider.SMTP
             )
+
+    @staticmethod
+    @pytest.mark.parametrize(
+        ("request_by", "body", "expected"),
+        [
+            ("other", "<p>Hello</p>", Notification.NotificationProvider.SMTP),
+            ("STRR", "<p>Hello</p>", Notification.NotificationProvider.SMTP),
+            (None, "<p>Hello</p>", Notification.NotificationProvider.SMTP),
+            ("other", "# Heading\n<p>Markdown with inline HTML</p>", Notification.NotificationProvider.GC_NOTIFY),
+            ("STRR", "Plain text", Notification.NotificationProvider.HOUSING),
+        ],
+    )
+    def test_get_provider_gc_notify_html_uses_smtp(app, request_by: str | None, body: str, expected: str) -> None:
+        """HTML that would go to GC Notify or GC Notify Housing is sent through SMTP instead."""
+        with app.app_context(), patch.dict(app.config, {"GC_NOTIFY_ENABLE": True}):
+            assert NotifyService.get_provider(request_by, body) == expected
+
+    @staticmethod
+    @pytest.mark.parametrize(
+        ("request_by", "expected"),
+        [
+            ("other", Notification.NotificationProvider.BC_NOTIFY),
+            ("STRR", Notification.NotificationProvider.BC_NOTIFY_HOUSING),
+        ],
+    )
+    def test_get_provider_bc_notify_html_unchanged(app, request_by: str, expected: str) -> None:
+        """Short HTML still uses BC Notify providers when they are enabled."""
+        with app.app_context(), bc_notify_enabled(), patch.dict(app.config, {"GC_NOTIFY_ENABLE": True}):
+            assert NotifyService.get_provider(request_by, "<p>Hello</p>") == expected
 
 
 class TestNotifyServiceSms:
