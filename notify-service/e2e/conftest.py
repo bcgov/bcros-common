@@ -48,8 +48,11 @@ from notify_delivery.config import (
 from notify_delivery.config import config as delivery_config
 
 BC_NOTIFY_TOPIC = "projects/e2e/topics/bc-notify"
+BC_NOTIFY_HOUSING_TOPIC = "projects/e2e/topics/bc-notify-housing"
 BC_NOTIFY_SMS_TOPIC = "projects/e2e/topics/bc-notify-sms"
 BC_NOTIFY_HOUSING_SMS_TOPIC = "projects/e2e/topics/bc-notify-housing-sms"
+GC_NOTIFY_TOPIC = "projects/e2e/topics/gc-notify"
+GC_NOTIFY_HOUSING_TOPIC = "projects/e2e/topics/gc-notify-housing"
 SMTP_TOPIC = "projects/e2e/topics/smtp"
 SMTP_FROM = "notify@e2e.gov.bc.ca"
 BC_NOTIFY_API_KEY = "e2e-key"  # noqa: S105
@@ -91,8 +94,11 @@ def api_app(database_uri, feature_flags):  # noqa: ARG001  (flags must be served
     class E2EApiConfig(ApiUnitTestingConfig):
         SQLALCHEMY_DATABASE_URI = database_uri
         DELIVERY_BC_NOTIFY_TOPIC = BC_NOTIFY_TOPIC
+        DELIVERY_BC_NOTIFY_HOUSING_TOPIC = BC_NOTIFY_HOUSING_TOPIC
         DELIVERY_BC_NOTIFY_SMS_TOPIC = BC_NOTIFY_SMS_TOPIC
         DELIVERY_BC_NOTIFY_HOUSING_SMS_TOPIC = BC_NOTIFY_HOUSING_SMS_TOPIC
+        DELIVERY_GCNOTIFY_TOPIC = GC_NOTIFY_TOPIC
+        DELIVERY_GCNOTIFY_HOUSING_TOPIC = GC_NOTIFY_HOUSING_TOPIC
         DELIVERY_SMTP_TOPIC = SMTP_TOPIC
 
     api_config["e2e"] = E2EApiConfig
