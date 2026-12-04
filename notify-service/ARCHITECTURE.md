@@ -112,15 +112,23 @@ The API checks these rules in order and uses the first match. Provider flags det
 
 | Email kind | Provider | Routing rule |
 | --- | --- | --- |
-| HTML with an image | SMTP | The body contains an `<img>` element outside Markdown code blocks and spans, including STRR emails and HTML mixed with Markdown. |
 | Long body | SMTP | The body exceeds 50,000 characters, whether it is HTML, Markdown, or plain text. This includes STRR emails. |
+| HTML image in any format | SMTP | The body contains an actual `<img>` element outside Markdown code blocks and spans, including images mixed into Markdown. |
 | STRR / Housing | Notify (BC) Housing → GC Notify Housing → SMTP | The validated product (`NotificationRequest._product`) is `STRR`, or `requestBy` is `STRR` (case-insensitive). Use the first enabled provider. |
 | Large attachments | SMTP | Total decoded attachment content exceeds 6 MiB. |
 | Other email | Notify (BC) → GC Notify → SMTP | Use the first enabled provider. |
 
-Image and length checks take precedence over Housing routing. Housing routing takes precedence over the attachment-size check. The product check works even when `requestBy` differs or is missing. If `requestBy` is not a string and the product is not `STRR`, provider selection uses the default provider before evaluating these rules.
+Image and length checks take precedence over Housing routing. Housing routing takes precedence over the attachment-size check. The product check works even when `requestBy` differs or is missing. Content rules also apply when `requestBy` is missing or not a string.
 
-If the selected provider is GC Notify or GC Notify Housing and the body contains any HTML tag, the email goes through SMTP instead. This includes HTML mixed with Markdown. Tags inside Markdown code blocks and spans are ignored. Notify (BC) and Notify (BC) Housing accept HTML, so only the image and length rules send their email through SMTP. Resends apply the same GC Notify HTML check.
+If the selected provider is GC Notify or GC Notify Housing and the body is classified as HTML, the email goes through SMTP instead. Text and Markdown, including Markdown-starting mixed content with non-image HTML tags, use GC Notify. Notify (BC) and Notify (BC) Housing accept all three body types. The length and image constraints apply regardless of the enabled provider and are rechecked on email resends, along with the GC Notify HTML restriction. Tags inside Markdown code blocks and spans are treated as code, not actual images.
+
+Routing and BC Notify delivery use matching body-format inference, ignoring leading whitespace:
+
+- A body starting with an HTML tag or `<!DOCTYPE html>` is `html`, even when it contains Markdown syntax.
+- Otherwise, Markdown syntax (headings, lists, emphasis, links or code markers) makes it `markdown`, even when it contains inline HTML.
+- Without Markdown syntax, HTML tags make it `html`; other content is `text`.
+
+BC Notify sends this format as `content.bodyType`. Only Markdown bodies receive Markdown hard-line-break processing; HTML and text are preserved. For example, `<p>**bold**</p>` is HTML, while `# Heading` followed by `<p>text</p>` is Markdown. There is no explicit body-format field, so incidental syntax can affect classification.
 
 Housing routing checks `enable-bc-notify-housing`, then `enable-gc-notify`, and falls back to SMTP. Default routing checks `enable-bc-notify`, then `enable-gc-notify`, and falls back to SMTP.
 
