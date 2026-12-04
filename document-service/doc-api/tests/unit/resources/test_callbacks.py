@@ -25,7 +25,7 @@ import pytest
 from flask import current_app
 
 from doc_api.models import Document, utils as model_utils
-from doc_api.resources.v1.callbacks import build_update_json, build_legacy_scan_json
+from doc_api.resources.v1.callbacks import build_update_json, build_legacy_scan_json, get_legacy_scan_class
 from doc_api.services.authz import BC_REGISTRY, STAFF_ROLE
 from doc_api.services.document_storage.storage_service import GoogleStorageService
 from doc_api.utils.logging import logger
@@ -171,14 +171,15 @@ TEST_PATCH_DATA = [
 ]
 # testdata pattern is ({entity_types}, {doc_class}, {size})
 TEST_LEGACY_SCAN_DOC_DATA = [
-    (["CP", "XC"], "COOP", "500000"),
-    (["C", "A", "BC", "LLP"], "CORP", "1500000"),
-    (["FM", "SP", "GP", "MF"], "FIRM", "2100000"),
-    (["LP", "LL", "XP", "XL"], "LP_LLP", "2100000"),
-    (["MH", "MHR"], "MHR", "100000"),
-    (["NR"], "NR", "100000"),
-    (["PP", "PPR"], "PPR", "100000"),
-    (["XS", "S"], "SOCIETY", "2100000"),
+    (["01","74","98"], "OTHER", "1"),
+    (["CP", "XC"], "COOP", "2"),
+    (["C", "A", "BC", "LLC"], "CORP", "15"),
+    (["FM", "SP", "GP", "MF"], "FIRM", "21"),
+    (["LP", "LL", "XP", "XL", "LLP"], "LP_LLP", "21"),
+    (["MH", "MHR"], "MHR", "1"),
+    (["NR"], "NR", "1"),
+    (["PP", "PPR"], "PPR", "1"),
+    (["XS", "S"], "SOCIETY", "21"),
 ]
 # testdata pattern is ({description}, {payload_json}, {has_key}, {status}, {storage_doc_type})
 TEST_CREATE_LEGACY_SCAN_DATA = [
@@ -192,6 +193,35 @@ TEST_UPDATE_STAMP_DATA = [
     ("Valid form stamp doc", TEST_UPDATE_BUSINESS_API_2, HTTPStatus.OK, PATH_FORM1, TEST_FORMFILE),
     ("Valid court order CRTO doc", TEST_UPDATE_BUSINESS_API_3, HTTPStatus.OK, PATH_CO_CRTO, TEST_COURT_ORDER_DOC),
     ("Valid court order SUPP doc", TEST_UPDATE_BUSINESS_API_WRAPPED_3, HTTPStatus.OK, PATH_CO_SUPP, TEST_COURT_ORDER_DOC),
+]
+# testdata pattern is ({fname), {doc_class}, {entity_type}, {identifier})
+TEST_LEGACY_SCAN_FILENAME_DATA = [
+    ("BC 1234567", "CORP", "BC", "1234567"),
+    ("A 1234567", "CORP", "A", "1234567"),
+    ("C 1234567", "CORP", "C", "1234567"),
+    ("LLC 1234567", "CORP", "LLC", "1234567"),
+    ("01-1234567", "OTHER", None, None),
+    ("JUNK", "CORP", None, None),
+    ("CP 1234567", "COOP", "CP", "1234567"),
+    ("XC 1234567", "COOP", "XC", "1234567"),
+    ("FM 1234567", "FIRM", "FM", "1234567"),
+    ("SP 1234567", "FIRM", "SP", "1234567"),
+    ("GP 1234567", "FIRM", "GP", "1234567"),
+    ("MF 1234567", "FIRM", "MF", "1234567"),
+    ("MF-1234567", "FIRM", "MF", "1234567"),
+    ("LP 1234567", "LP_LLP", "LP", "1234567"),
+    ("LLP 1234567", "LP_LLP", "LLP", "1234567"),
+    ("LLP-1234567", "LP_LLP", "LLP", "1234567"),
+    ("LL 1234567", "LP_LLP", "LL", "1234567"),
+    ("XL 1234567", "LP_LLP", "XL", "1234567"),
+    ("XP 1234567", "LP_LLP", "XP", "1234567"),
+    ("MH 1234567", "MHR", "MH", "1234567"),
+    ("MHR 1234567", "MHR", "MHR", "1234567"),
+    ("NR 1234567", "NR", "NR", "1234567"),
+    ("PP 1234567", "PPR", "PP", "1234567"),
+    ("PPR 1234567", "PPR", "PPR", "1234567"),
+    ("S 1234567", "SOCIETY", "S", "1234567"),
+    ("XS 1234567", "SOCIETY", "XS", "1234567"),
 ]
 
 
@@ -457,8 +487,9 @@ def test_build_update_json(session, payload_json, drs_id, consumer_id, consumer_
 def test_legacy_scan_json(session, client, jwt, entity_types,doc_class,size):
     """Assert that a building document json from a new legacy scan document works as expected."""
     for et in entity_types:
+        filenumber = " 0204750.pdf" if doc_class != "OTHER" else "-0204750.pdf"
         request_json = {
-            "name": et + " 0204750.pdf",
+            "name": et + filenumber,
             "timeCreated": "2026-09-09T23:11:00.589Z",
             "size": size,
             "bucket": "docs_bcmail_receive_dev",
@@ -474,6 +505,21 @@ def test_legacy_scan_json(session, client, jwt, entity_types,doc_class,size):
         assert doc_json["legacyScanInfo"].get("bucket")
         assert doc_json["legacyScanInfo"].get("name")
         assert not doc_json.get("consumerFilingDateTime")
+
+
+@pytest.mark.parametrize("fname,doc_class,entity_type,identifier", TEST_LEGACY_SCAN_FILENAME_DATA)
+def test_get_legacy_scan_class(session, client, jwt, fname, doc_class, entity_type, identifier):
+    """Assert that a deriving a DRS document class from a legacy scan filename works as expected."""
+    test_class, test_entity_type, test_identifier = get_legacy_scan_class(fname)
+    assert test_class == doc_class
+    if not entity_type:
+        assert not test_entity_type
+    else:
+        assert test_entity_type == entity_type
+    if not identifier:
+        assert not test_identifier
+    else:
+        assert test_identifier == identifier
 
 
 def is_ci_testing() -> bool:

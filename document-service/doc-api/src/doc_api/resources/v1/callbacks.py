@@ -13,6 +13,7 @@
 # limitations under the License.
 """API endpoints for callback requests to maintain document records."""
 import json
+import re
 from http import HTTPStatus
 
 from flask import Blueprint, jsonify, request
@@ -187,24 +188,43 @@ def build_legacy_scan_json(request_json: dict) -> dict:
     """Build a basic document record dictionary from the legacy scanned file information."""
     fname: str = str(request_json.get("name")).removesuffix(".pdf")
     size: int = int(request_json.get("size")) // 1024000
-    # Filename is "{entity_type} {entity_number}" for example "BC 0204750"
-    tokens = fname.split(" ")
-    entity_type: str = tokens[0]
-    entity_number: str = tokens[1]
-    identifier: str = entity_type + entity_number if not entity_number.startswith(entity_type) else entity_number
+    # Filename convention is "{entity_type} {entity_number}" for example "BC 0204750"
+    # Map entity type to DRS document class: default CORP.
+    doc_class, entity_type, entity_number = get_legacy_scan_class(fname)
+    identifier: str = fname
+    if entity_type and entity_number:
+        identifier = entity_type + entity_number if not entity_number.startswith(entity_type) else entity_number
     if size == 0:
         size = 1
     # Filing date is unknown, for these docs using the creation date is misleading.
     doc_json: dict = {
         "documentType": LEGACY_SCAN_DOC_TYPE,
-        "documentClass": LEGACY_SCAN_DOC_CLASS,
+        "documentClass": doc_class,
         "consumerFilename": LEGACY_SCAN_FILENAME.format(name=identifier, size=size),
         "consumerIdentifier": identifier,
         "author": LEGACY_SCAN_DOC_AUTHOR,
         "consumerReferenceId": LEGACY_SCAN_REFERENCE_ID,
         "legacyScanInfo": request_json,
     }
-    # Map entity type to DRS document class if not default CORP.
-    if resource_utils.TO_LEGACY_SCAN_CLASS.get(entity_type):
-        doc_json["documentClass"] = resource_utils.TO_LEGACY_SCAN_CLASS.get(entity_type)
     return doc_json
+
+
+def get_legacy_scan_class(filename: str) -> str:
+    """
+    Derive the document class from the filename prefix.
+    Business requirement: legacy LP/GP/SP documents that start with a 2 digit year cannot alter the identifier.
+    Initially FIRM or LP/LLP cannot be derived from these filenames, so the class is OTHER.
+    """
+    doc_class: str = LEGACY_SCAN_DOC_CLASS
+    if re.match(r"^\d{2}-", filename):
+        return DocumentClasses.OTHER.value, None, None
+    tokens = filename.split("-") if re.match(r"^[A-Z]{2,3}-", filename) else filename.split(" ")
+    if tokens and len(tokens) == 2:
+        entity_type: str = tokens[0]
+        if entity_type == "LLC":
+            return doc_class, entity_type, tokens[1]
+        lookup_type: str = entity_type if len(entity_type) == 2 else entity_type[0:2]
+        if resource_utils.TO_LEGACY_SCAN_CLASS.get(lookup_type):
+            return resource_utils.TO_LEGACY_SCAN_CLASS.get(lookup_type), entity_type, tokens[1]
+        return doc_class, entity_type, tokens[1]
+    return doc_class, None, None

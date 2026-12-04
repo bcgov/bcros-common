@@ -17,7 +17,9 @@ import io
 import os
 
 import paramiko
+from cloud_sql_connector import DBConfig
 from dotenv import find_dotenv, load_dotenv
+from sqlalchemy import create_engine
 
 load_dotenv(find_dotenv())
 
@@ -45,9 +47,22 @@ class Config(BaseConfig):
     DB_NAME = os.getenv("DOC_DATABASE_NAME", "")
     DB_HOST = os.getenv("DOC_DATABASE_HOST", "")
     DB_PORT = os.getenv("DOC_DATABASE_PORT", "5432")  # POSTGRESQL
+    CLOUDSQL_INSTANCE_CONNECTION_NAME = os.getenv("CLOUDSQL_INSTANCE_CONNECTION_NAME", None)
+    DB_IP_TYPE = os.getenv("DATABASE_IP_TYPE", "private").lower()
+    DOC_ENGINE = None
 
     # POSTGRESQL DOC database
-    if DB_UNIX_SOCKET := os.getenv("DOC_DATABASE_UNIX_SOCKET", None):
+    if CLOUDSQL_INSTANCE_CONNECTION_NAME:
+        db_config = DBConfig(
+            instance_name=CLOUDSQL_INSTANCE_CONNECTION_NAME,
+            database=DB_NAME,
+            user=DB_USER,
+            ip_type=DB_IP_TYPE,
+            pool_recycle=60,
+            schema="public",
+        )
+        DOC_ENGINE = create_engine("postgresql+pg8000://", **db_config.get_engine_options())
+    elif DB_UNIX_SOCKET := os.getenv("DOC_DATABASE_UNIX_SOCKET", None):
         DOC_DB_URI = f"postgresql://{DB_USER}:{DB_PASSWORD}@/{DB_NAME}?host={DB_UNIX_SOCKET}"
     else:
         DOC_DB_URI = f"postgresql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
