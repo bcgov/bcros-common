@@ -129,7 +129,10 @@ class BCNotify:
 
     @staticmethod
     def _determine_body_type(body: str) -> str:
-        """Infer the body format from HTML and Markdown syntax, defaulting to plain text."""
+        """Infer the format, prioritizing leading HTML over mixed Markdown syntax."""
+        if re.match(r"\s*(?:<!doctype\s+html\b[^>]*>|</?[a-z][^>]*>)", body, re.IGNORECASE):
+            return "html"
+
         markdown_patterns = (
             r"(?m)^\s{0,3}#{1,6}\s+\S",
             r"(?m)^\s{0,3}(?:[-*+]|\d+[.)])\s+\S",

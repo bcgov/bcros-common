@@ -263,20 +263,38 @@ class TestResendToggles:
 
     @staticmethod
     @pytest.mark.parametrize(
-        ("stored", "values"),
+        ("stored", "values", "fallback"),
         [
-            (Notification.NotificationProvider.BC_NOTIFY, {FeatureFlag.BC_NOTIFY: False, FeatureFlag.GC_NOTIFY: True}),
+            (
+                Notification.NotificationProvider.BC_NOTIFY,
+                {FeatureFlag.BC_NOTIFY: False, FeatureFlag.GC_NOTIFY: True},
+                Notification.NotificationProvider.GC_NOTIFY,
+            ),
             (
                 Notification.NotificationProvider.BC_NOTIFY_HOUSING,
                 {FeatureFlag.BC_NOTIFY_HOUSING: False, FeatureFlag.GC_NOTIFY: True},
+                Notification.NotificationProvider.HOUSING,
             ),
-            (Notification.NotificationProvider.GC_NOTIFY, {FeatureFlag.GC_NOTIFY: True}),
+            (
+                Notification.NotificationProvider.GC_NOTIFY,
+                {FeatureFlag.GC_NOTIFY: True},
+                Notification.NotificationProvider.GC_NOTIFY,
+            ),
         ],
     )
-    def test_republish_html_to_gc_notify_uses_smtp(app, stored, values):
-        """HTML email that would be resent through GC Notify is resent through SMTP instead."""
+    @pytest.mark.parametrize(
+        "content_case",
+        [
+            pytest.param(("<p>**Hello**</p>", True), id="html-start"),
+            pytest.param(('**Hello** <img src="https://example.com/image.png">', True), id="markdown-image"),
+            pytest.param(("# Hello\n<span>Mixed content</span>", False), id="markdown-start"),
+        ],
+    )
+    def test_republish_gc_notify_content_rules(app, stored, values, fallback, content_case):
+        """GC fallback uses the same content classification as new email."""
+        body, smtp = content_case
         values = {FeatureFlag.BC_NOTIFY: True, FeatureFlag.BC_NOTIFY_HOUSING: True, **values}
-        notification = Mock(id=1, provider_code=stored, retry_count=0, content=[Mock(body="<p>Hello</p>")])
+        notification = Mock(id=1, provider_code=stored, retry_count=0, content=[Mock(body=body)])
 
         with (
             app.app_context(),
@@ -288,6 +306,41 @@ class TestResendToggles:
         ):
             assert NotifyService._republish_single_notification(notification) is True
 
+        expected = Notification.NotificationProvider.SMTP if smtp else fallback
+        get_topic.assert_called_once_with(expected)
+        assert update_status.call_args.args[1] == expected
+
+    @staticmethod
+    @pytest.mark.parametrize(
+        "provider",
+        [
+            Notification.NotificationProvider.BC_NOTIFY,
+            Notification.NotificationProvider.BC_NOTIFY_HOUSING,
+            Notification.NotificationProvider.GC_NOTIFY,
+            Notification.NotificationProvider.HOUSING,
+        ],
+    )
+    @pytest.mark.parametrize(
+        "body",
+        [
+            pytest.param('**Hello** <img src="image.png">', id="markdown-image"),
+            pytest.param("x" * 50_001, id="long-body"),
+        ],
+    )
+    def test_republish_rechecks_image_and_length_rules(app, provider, body):
+        """Enabled email providers still fall back to SMTP for images and long bodies on resend."""
+        notification = Mock(id=1, provider_code=provider, retry_count=0, content=[Mock(body=body)])
+        with (
+            app.app_context(),
+            _flag_values(
+                dict.fromkeys([FeatureFlag.BC_NOTIFY, FeatureFlag.BC_NOTIFY_HOUSING, FeatureFlag.GC_NOTIFY], True)
+            ),
+            patch.object(NotifyService, "_get_delivery_topic", return_value="topic") as get_topic,
+            patch("notify_api.services.notify_service.queue"),
+            patch("notify_api.services.notify_service.GcpQueue"),
+            patch.object(NotifyService, "_update_notification_status") as update_status,
+        ):
+            assert NotifyService._republish_single_notification(notification) is True
         get_topic.assert_called_once_with(Notification.NotificationProvider.SMTP)
         assert update_status.call_args.args[1] == Notification.NotificationProvider.SMTP
 

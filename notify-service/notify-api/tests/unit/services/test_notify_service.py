@@ -132,16 +132,29 @@ class TestNotifyServiceProviderSelection:
             '<html><body><img src="data:image/png;base64,AAAA"></body></html>',
             '<IMG SRC="https://example.com/logo.png">',
             '<img src="cid:logo" />',
-            '<p>**Business information**</p><img src="cid:logo">',
-            '# Business information\n<img src="https://example.com/logo.png">',
+            '<p>Backticks are literal HTML text: `<img src="logo.png">`</p>',
         ],
     )
     def test_get_provider_html_body_with_embedded_image_uses_smtp(app, request_by: str, body: str) -> None:
-        """Image tags require SMTP regardless of requester, Markdown, or body length."""
+        """HTML image tags require SMTP for both regular and Housing requests."""
         with app.app_context(), bc_notify_enabled():
             app.config["GC_NOTIFY_ENABLE"] = True
             provider = NotifyService.get_provider(request_by, body)
             assert provider == Notification.NotificationProvider.SMTP
+
+    @staticmethod
+    @pytest.mark.parametrize("request_by", ["other", "STRR"])
+    @pytest.mark.parametrize(
+        "body",
+        [
+            '# Business information\n<img src="https://example.com/logo.png">',
+            '<p>**Business information**</p><img src="cid:logo">',
+        ],
+    )
+    def test_get_provider_markdown_with_html_image_uses_smtp(app, request_by, body):
+        """Real image tags use SMTP even when the body is Markdown."""
+        with app.app_context(), bc_notify_enabled():
+            assert NotifyService.get_provider(request_by, body) == Notification.NotificationProvider.SMTP
 
     @staticmethod
     @pytest.mark.parametrize(
@@ -771,7 +784,9 @@ class TestNotifyServiceQueueOperations:
         assert service._contains_html("") is False
         assert service._contains_html("<invalid tag") is False
         assert service._contains_html("```csharp\nList<int> values;\n```") is False
-        assert service._contains_html("# Heading\n<p>Markdown with inline HTML</p>") is True
+        assert service._contains_html("# Heading\n<p>Markdown with inline HTML</p>") is False
+        assert service._contains_html(" \n<p>**HTML with Markdown**</p>") is True
+        assert service._contains_html("<!DOCTYPE html>") is True
 
     @staticmethod
     def test_filter_safe_recipients_edge_cases(app):
@@ -850,7 +865,9 @@ class TestNotifyServiceQueueOperations:
             ("other", "<p>Hello</p>", Notification.NotificationProvider.SMTP),
             ("STRR", "<p>Hello</p>", Notification.NotificationProvider.SMTP),
             (None, "<p>Hello</p>", Notification.NotificationProvider.SMTP),
-            ("other", "# Heading\n<p>Markdown with inline HTML</p>", Notification.NotificationProvider.SMTP),
+            ("other", "# Heading\n<p>Markdown with inline HTML</p>", Notification.NotificationProvider.GC_NOTIFY),
+            ("STRR", "# Heading\n<p>Markdown with inline HTML</p>", Notification.NotificationProvider.HOUSING),
+            ("other", " \n<p>**HTML with Markdown**</p>", Notification.NotificationProvider.SMTP),
             ("other", "# Heading\n`<p>` in a code span", Notification.NotificationProvider.GC_NOTIFY),
             ("STRR", "Plain text", Notification.NotificationProvider.HOUSING),
         ],
