@@ -40,7 +40,7 @@ logger = StructuredLogging.get_logger()
 CLOUD_EVENT_SOURCE = "notify-api"
 CLOUD_EVENT_TYPE_PREFIX = "bc.registry.notify"
 STRR_REQUEST_IDENTIFIER = "STRR"
-MAX_HTML_BODY_LENGTH = 50_000
+MAX_BODY_LENGTH = 50_000
 # SMS has no subject, but content.subject is required for storage and history.
 SMS_CONTENT_SUBJECT = "SMS"
 
@@ -121,6 +121,11 @@ class NotifyService:
                 "SMTP provider for HTML content containing an image",
             ),
             (
+                lambda: content_body and len(content_body) > MAX_BODY_LENGTH,
+                Notification.NotificationProvider.SMTP,
+                "SMTP provider for content over 50000 characters",
+            ),
+            (
                 lambda: product == STRR_REQUEST_IDENTIFIER or request_by.upper() == STRR_REQUEST_IDENTIFIER,
                 cls._get_housing_provider,
                 "HOUSING provider for STRR request",
@@ -129,11 +134,6 @@ class NotifyService:
                 lambda: notification_request and cls._has_large_attachments(notification_request),
                 Notification.NotificationProvider.SMTP,
                 "SMTP provider for large attachments (>6MB)",
-            ),
-            (
-                lambda: content_body and len(content_body) > MAX_HTML_BODY_LENGTH and cls._contains_html(content_body),
-                Notification.NotificationProvider.SMTP,
-                "SMTP provider for HTML content over 50000 characters",
             ),
         ]
 
@@ -231,44 +231,29 @@ class NotifyService:
             return cls._get_housing_provider()
         return None
 
+    @staticmethod
+    def _scan_html(content: str) -> _HTMLTagDetector:
+        """Parse content for HTML tags, ignoring Markdown code blocks and spans, which render as text."""
+        content = re.sub(r"(?ms)^\s{0,3}(```|~~~).*?(^\s{0,3}\1|\Z)", "", content)
+        content = re.sub(r"(`+)[^`]*?\1", "", content)
+        html_detector = _HTMLTagDetector()
+        html_detector.feed(content)
+        return html_detector
+
     @classmethod
     def _contains_html(cls, content: str) -> bool:
-        """Check if content contains HTML tags.
-
-        Args:
-            content: The content to check
-
-        Returns:
-            True if HTML tags are found, False otherwise
-        """
+        """Check whether content contains any HTML tag, including HTML mixed with Markdown."""
         try:
-            markdown_patterns = (
-                r"(?m)^\s{0,3}#{1,6}\s+\S",
-                r"(?m)^\s{0,3}(?:[-*+]|\d+[.)])\s+\S",
-                r"(?m)^\s{0,3}>\s+\S",
-                r"```|~~~",
-                r"(\*\*|__|~~).+?\1",
-                r"(?<!\w)(\*|_).+?\1(?!\w)",
-                r"`[^`\n]+`",
-                r"\[[^\]]+\]\([^)]+\)",
-            )
-            if any(re.search(pattern, content) for pattern in markdown_patterns):
-                return False
-
-            html_detector = _HTMLTagDetector()
-            html_detector.feed(content)
-            return html_detector.has_tags
+            return cls._scan_html(content).has_tags
         except Exception as err:
             logger.warning(f"Error parsing content for HTML: {err}")
             return False
 
     @classmethod
     def _contains_html_image(cls, content: str) -> bool:
-        """Check whether HTML content contains an image element."""
+        """Check whether content contains an image element."""
         try:
-            html_detector = _HTMLTagDetector()
-            html_detector.feed(content)
-            return html_detector.has_images
+            return cls._scan_html(content).has_images
         except Exception as err:
             logger.warning(f"Error parsing content for HTML images: {err}")
             return False
