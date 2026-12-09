@@ -9,6 +9,7 @@ import {
   getDocUrlByConsumerDocId,
   putDocument
 } from '~/utils/documentRequests'
+import { isValidAccessionNumberEdit, isValidBatchId } from '~/utils/scanningHelper'
 import type { ApiResponseOrError } from '~/interfaces/request-interfaces'
 import type { DocumentDetailIF, DocumentInfoIF } from '~/interfaces/document-types-interface'
 
@@ -233,6 +234,11 @@ export const useDocuments = () => {
       && !!documentRecord.value.documentClass
       && !!documentRecord.value.documentType
       && description.value.length <= 1000
+      && isValidAccessionNumberEdit(
+        scanningDetails.value?.accessionNumber,
+        scanningDetailsSnapshot.value?.accessionNumber
+      )
+      && isValidBatchId(scanningDetails.value?.batchId)
   })
 
   /** Validate and Save Document Indexing */

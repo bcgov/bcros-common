@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { formatToReadableDate } from '~/utils/dateHelper'
+import { formatAccessionNumber } from '~/utils/scanningHelper'
 const emit = defineEmits(['openEdit'])
 defineProps({
   isReviewMode: {
@@ -132,7 +133,7 @@ const isScanPending = computed(
         </span>
 
         <span class="font-bold">{{ $t('documentReview.labels.accessionNumber') }}</span>
-        <span class="col-span-2">{{ scanningDetails?.accessionNumber }}</span>
+        <span class="col-span-2">{{ formatAccessionNumber(scanningDetails?.accessionNumber) }}</span>
 
         <span class="font-bold">{{ $t('documentReview.labels.batchId') }}</span>
         <span class="col-span-2">{{ scanningDetails?.batchId }}</span>

@@ -1,4 +1,4 @@
-import { isEqualWith } from 'lodash'
+import { cloneDeep, isEqualWith } from 'lodash'
 
 /** Scroll to the top of the page */
 export const scrollToTop = () => {
@@ -39,8 +39,11 @@ export const deepChangesComparison = (
   cleanEmptyProperties: boolean = true
 ): boolean => {
 
-  // Remove undefined properties before comparison
+  // Remove undefined properties before comparison.
+  // Clean copies: the inputs are often live store state and must not be mutated.
   if (cleanEmptyProperties) {
+    base = cloneDeep(base)
+    current = cloneDeep(current)
     removeEmptyProperties(base)
     removeEmptyProperties(current)
   }
