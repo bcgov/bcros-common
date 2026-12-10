@@ -15,6 +15,7 @@
 
 Validation includes verifying the data combination for various registration document types and timestamps.
 """
+import re
 from datetime import datetime
 
 from doc_api.models import DocumentScanning
@@ -60,7 +61,8 @@ MISSING_SCAN_DATE = "Request invalid: missing required scanDateTime. "
 MISSING_SCAN_PAYLOAD = "Request invalid: document scanning missing required payload or missing payload properties. "
 MISSING_SCAN_DOCUMENT_ID = "Request invalid: missing required consumerDocumentId. "
 INVALID_SCAN_EXISTS = "Request invalid: record already exists for class {doc_class} and ID {cons_doc_id}. "
-INVALID_PAGE_COUNT = "The scan document page count must be greater than 0. "
+INVALID_PAGE_COUNT = "Request invalid: the scan document page count {page_count} must be between 1 and 9999. "
+MISSING_PAGE_COUNT = "Request invalid: pageCount required when submitting new document scanning information. "
 INVALID_REFERENCE_ID = "The consumerReferenceId value cannot be greater than 50 characters in length. "
 INVALID_REPORT_TYPE = "Report type {report_type} is required and must be between 3 and 30 characters in length. "
 INVALID_ENTITY_ID = "Entity identifier {entity_id} is required and must be between 4 and 20 characters in length. "
@@ -75,6 +77,8 @@ INVALID_FILING_DATE_APP = "Request invalid: datePublished format invalid {param_
 MISSING_REP_DOC_TYPE = "Request invalid: list item {index} either reportType or documentType is required. "
 INVALID_REP_DOC_TYPE = "Request invalid: list item {index} only one of reportType and documentType is allowed. "
 MISSING_REP_FILENAME = "Request invalid: list item {index} missing required name (filename). "
+INVALID_BATCH_ID = "Request invalid: scanning information batchId {batch_id} must be an integer > 1. "
+INVALID_ACCESSION_NUMBER = "Request invalid: scanning accessionNUmber {a_num} must be 10 digits with dashes. "
 
 
 def validate_request(info: RequestInfo) -> str:
@@ -128,13 +132,14 @@ def validate_scanning(request_json: dict, is_new: bool = True) -> str:
             error_msg += INVALID_DOC_CLASS.format(doc_class=doc_class)
         if not cons_doc_id:
             error_msg += MISSING_SCAN_DOCUMENT_ID
-        if "pageCount" in request_json and int(request_json.get("pageCount")) < 1:
-            error_msg += INVALID_PAGE_COUNT
         if is_new:
             scan_doc: DocumentScanning = DocumentScanning.find_by_document_id(cons_doc_id, doc_class)
             if scan_doc:
                 error_msg += INVALID_SCAN_EXISTS.format(doc_class=doc_class, cons_doc_id=cons_doc_id)
-        error_msg += validate_scandate(request_json)
+            if "pageCount" not in request_json:
+                error_msg += MISSING_PAGE_COUNT
+
+        error_msg += validate_scan_info(request_json)
     except Exception as validation_exception:  # noqa: B902; eat all errors
         logger.error("validate_scanning exception: " + str(validation_exception))
         error_msg += VALIDATOR_ERROR
@@ -253,7 +258,7 @@ def validate_patch(info: RequestInfo, error_msg: str) -> str:
             error_msg += INVALID_DOC_CLASS_UPDATE
         if info.request_data and info.request_data.get("documentType"):
             error_msg += validate_doc_type_class(info.request_data.get("documentType"), info.document_class)
-        error_msg += validate_scanning_info(info)
+        error_msg += validate_scanning_update(info)
         error_msg += validate_filingdate(info)
         error_msg += validate_reference_id(info)
     except Exception as validation_exception:  # noqa: B902; eat all errors
@@ -380,7 +385,7 @@ def is_scanning_modified(info: RequestInfo) -> bool:
     return False
 
 
-def validate_scanning_info(info: RequestInfo) -> str:
+def validate_scanning_update(info: RequestInfo) -> str:
     """Validate the PATCH scanning information: only allowed if record exists."""
     error_msg: str = ""
     if not info.request_data or not info.request_data.get("scanningInformation"):
@@ -390,7 +395,7 @@ def validate_scanning_info(info: RequestInfo) -> str:
     ):
         error_msg += MISSING_EXISTING_SCAN
     elif is_scanning_modified(info):
-        error_msg += validate_scandate(info.request_data.get("scanningInformation"))
+        error_msg += validate_scan_info(info.request_data.get("scanningInformation"))
     return error_msg
 
 
@@ -463,21 +468,42 @@ def get_doc_class(info: RequestInfo) -> str:
     return error_msg
 
 
-def validate_scandate(request_json: dict) -> str:
-    """Check that the optional scan date is in a valid date format."""
+def validate_scan_info(request_json: dict) -> str:  # pylint: disable=too-many-branches; just one more.
+    """Check that the scanning information page count, scan date, batch id and accession number are valid."""
     error_msg: str = ""
     scan_date = request_json.get("scanDateTime")
     if not scan_date and request_json.get("scanDate"):
         scan_date = request_json.get("scanDate")
-    else:
-        return error_msg
-    try:
-        test_date = model_utils.ts_from_iso_date_noon(scan_date)
-        if test_date:
-            return error_msg
-        error_msg = INVALID_SCAN_DATE.format(param_date=scan_date)
-    except Exception:  # noqa: B902; eat all errors
-        error_msg = INVALID_SCAN_DATE.format(param_date=scan_date)
+    if scan_date:
+        try:
+            test_date = model_utils.ts_from_iso_date_noon(scan_date)
+            if not test_date:
+                error_msg = INVALID_SCAN_DATE.format(param_date=scan_date)
+        except Exception:  # noqa: B902; eat all errors
+            error_msg = INVALID_SCAN_DATE.format(param_date=scan_date)
+
+    if request_json.get("batchId"):
+        batch_id = str(request_json.get("batchId")).strip()
+        try:
+            test = int(batch_id)
+            if test < 1:
+                error_msg = INVALID_BATCH_ID.format(batch_id=batch_id)
+            else:
+                request_json["batchId"] = batch_id
+        except ValueError:
+            error_msg = INVALID_BATCH_ID.format(batch_id=batch_id)
+
+    if "pageCount" in request_json:
+        page_count = request_json.get("pageCount")
+        if not 1 <= page_count <= 9999:
+            error_msg = INVALID_PAGE_COUNT.format(page_count=page_count)
+
+    if request_json.get("accessionNumber"):
+        a_num = str(request_json.get("accessionNumber")).strip().replace("-", "")
+        if len(a_num) != 10 or not re.fullmatch(r"[0-9]{10}", a_num):
+            error_msg = INVALID_ACCESSION_NUMBER.format(a_num=a_num)
+        else:
+            request_json["accessionNumber"] = a_num
     return error_msg
 
 

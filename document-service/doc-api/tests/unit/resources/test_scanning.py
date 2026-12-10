@@ -45,7 +45,7 @@ CONTENT_TYPE_JSON = "application/json"
 PAYLOAD_INVALID = {}
 PAYLOAD_VALID = {
     "scanDateTime": "2024-07-01T19:00:00+00:00",
-    "accessionNumber": "AN-0001",
+    "accessionNumber": "21-1111-1111",
     "batchId": "1234",
     "author": "Jane Smith",
     "pageCount": 3,
@@ -55,11 +55,14 @@ PAYLOAD_VALID_MINIMAL = {
 }
 PATCH_PAYLOAD_VALID = {
     "scanDateTime": "2024-07-01T19:00:00+00:00",
-    "accessionNumber": "AN-0001",
+    "accessionNumber": "2111111111",
     "batchId": "1234",
     "author": "Jane Smith",
     "pageCount": 3,
 }
+PAYLOAD_INVALID1 = {"accessionNumber": "ABC1111111", "batchId": "1234", "pageCount": 3}
+PAYLOAD_INVALID2 = {"accessionNumber": "0111111111", "batchId": "0", "pageCount": 3}
+
 AUTHOR = {
     "firstName": "Bob",
     "lastName": "Smith",
@@ -109,6 +112,8 @@ UPDATE_BOX = {
 TEST_CREATE_DATA = [
     ("Invalid doc class", PAYLOAD_VALID, STAFF_ROLES, "UT1234", "JUNK", "UT900001", HTTPStatus.BAD_REQUEST),
     ("Invalid payload", PAYLOAD_INVALID, STAFF_ROLES, "UT1234", DOC_CLASS1, "UT900001", HTTPStatus.BAD_REQUEST),
+    ("Invalid payload accession", PAYLOAD_INVALID1, STAFF_ROLES, "UT1234", DOC_CLASS1, "UT900001", HTTPStatus.BAD_REQUEST),
+    ("Invalid payload batch", PAYLOAD_INVALID2, STAFF_ROLES, "UT1234", DOC_CLASS1, "UT900001", HTTPStatus.BAD_REQUEST),
     ("Staff missing account", PAYLOAD_VALID, STAFF_ROLES, None, DOC_CLASS1, "UT900001", HTTPStatus.BAD_REQUEST),
     ("Invalid role", PAYLOAD_VALID, INVALID_ROLES, "UT1234", DOC_CLASS1, "UT900001", HTTPStatus.UNAUTHORIZED),
     ("Valid staff", PAYLOAD_VALID, STAFF_ROLES, "UT1234", DOC_CLASS1, "UT900001", HTTPStatus.CREATED),
@@ -118,6 +123,8 @@ TEST_CREATE_DATA = [
 TEST_PATCH_DATA = [
     ("Invalid doc class", PAYLOAD_VALID, STAFF_ROLES, "UT1234", "JUNK", "UT900001", HTTPStatus.BAD_REQUEST),
     ("Invalid payload", PAYLOAD_INVALID, STAFF_ROLES, "UT1234", DOC_CLASS1, "UT900001", HTTPStatus.BAD_REQUEST),
+    ("Invalid payload accession", PAYLOAD_INVALID1, STAFF_ROLES, "UT1234", DOC_CLASS1, "UT900001", HTTPStatus.BAD_REQUEST),
+    ("Invalid payload batch", PAYLOAD_INVALID2, STAFF_ROLES, "UT1234", DOC_CLASS1, "UT900001", HTTPStatus.BAD_REQUEST),
     ("Staff missing account", PAYLOAD_VALID, STAFF_ROLES, None, DOC_CLASS1, "UT900001", HTTPStatus.BAD_REQUEST),
     ("Invalid role", PAYLOAD_VALID, INVALID_ROLES, "UT1234", DOC_CLASS1, "UT900001", HTTPStatus.UNAUTHORIZED),
     ("Invalid no record", PATCH_PAYLOAD_VALID, STAFF_ROLES, "UT1234", DOC_CLASS1, "UT900001", HTTPStatus.NOT_FOUND),
@@ -226,7 +233,7 @@ def test_create(session, client, jwt, desc, payload, roles, account, doc_class, 
         if payload.get("scanDateTime"):
             assert scan_json.get("scanDateTime")
         if payload.get("accessionNumber"):
-            assert scan_json.get("accessionNumber") == payload.get("accessionNumber")
+            assert scan_json.get("accessionNumber") == str(payload.get("accessionNumber")).replace("-", "")
         if payload.get("batchId"):
             assert scan_json.get("batchId") == payload.get("batchId")
         if payload.get("author"):
