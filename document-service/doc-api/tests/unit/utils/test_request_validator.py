@@ -31,20 +31,28 @@ REF_ID1 = "01234567890123456789012345678901234567890123456789"
 REF_ID2 = "01234567890123456789012345678901234567890123456789X"
 TEST_SCAN1 = {
     "scanDateTime": "2024-07-01",
-    "accessionNumber": "AN-0001",
+    "accessionNumber": "01-1111-1111",
     "batchId": "1234",
     "author": "Jane Smith",
     "pageCount": 3
 }
-TEST_SCAN2 = {"accessionNumber": "AN-0001", "batchId": "1234", "author": "Jane Smith", "pageCount": 3}
+TEST_SCAN2 = {"accessionNumber": "0111111111", "batchId": "1234", "author": "Jane Smith", "pageCount": 3}
 TEST_SCAN3 = {
     "scanDateTime": "JUNK",
-    "accessionNumber": "AN-0001",
+    "accessionNumber": "01-1111-1111",
     "batchId": "1234",
     "author": "Jane Smith",
     "pageCount": 3,
 }
 TEST_SCAN4 = {"pageCount": 1}
+TEST_SCAN5 = {"accessionNumber": "0111111111", "batchId": "1234", "author": "Jane Smith"}
+TEST_SCAN6 = {"pageCount": 0}
+TEST_SCAN7 = {"pageCount": 10000}
+TEST_SCAN8 = {"accessionNumber": "X111111111", "pageCount": 3}
+TEST_SCAN9 = {"accessionNumber": "111111", "pageCount": 3}
+TEST_SCAN10 = {"batchId": "JUNK", "pageCount": 3}
+TEST_SCAN11 = {"batchId": "0", "pageCount": 3}
+
 TEST_REMOVE = {
     "removed": True
 }
@@ -86,7 +94,11 @@ TEST_DATA_SCANNING = [
     ("Invalid new no class", False, TEST_SCAN1, True, "UT000001", None, validator.MISSING_DOC_CLASS),
     ("Invalid new class", False, TEST_SCAN1, True, "UT000001", "JUNK", validator.INVALID_DOC_CLASS),
     ("Invalid new no doc id", False, TEST_SCAN1, True, None, DocumentClasses.CORP, validator.MISSING_SCAN_DOCUMENT_ID),
-    ("Invalid new page count", False, TEST_SCAN1, True, "UT000001", DocumentClasses.CORP, validator.INVALID_PAGE_COUNT),
+    ("Invalid new page count", False, TEST_SCAN6, True, "UT000001", DocumentClasses.CORP,
+     validator.INVALID_PAGE_COUNT.format(page_count=0)),
+    ("Invalid update page count", False, TEST_SCAN6, False, "UT000001", DocumentClasses.CORP,
+     validator.INVALID_PAGE_COUNT.format(page_count=0)),
+    ("Invalid new no page count", False, TEST_SCAN5, True, "UT000001", DocumentClasses.CORP, validator.MISSING_PAGE_COUNT),
     ("Invalid update no payload", False, None, False, "UT000001", DocumentClasses.CORP, validator.MISSING_SCAN_PAYLOAD),
     ("Invalid update no class", False, TEST_SCAN1, False, "UT000001", None, validator.MISSING_DOC_CLASS),
     ("Invalid update class", False, TEST_SCAN1, False, "UT000001", "JUNK", validator.INVALID_DOC_CLASS),
@@ -100,6 +112,14 @@ TEST_DATA_SCANNING = [
         validator.MISSING_SCAN_DOCUMENT_ID,
     ),
     ("Invalid new exists", False, TEST_SCAN1, True, "UT000001", DocumentClasses.CORP, validator.INVALID_SCAN_EXISTS),
+    ("Invalid new accession", False, TEST_SCAN8, True, "UT000001", DocumentClasses.CORP,
+     validator.INVALID_ACCESSION_NUMBER.format(a_num="X111111111")),
+    ("Invalid update accession", False, TEST_SCAN9, False, "UT000001", DocumentClasses.CORP,
+     validator.INVALID_ACCESSION_NUMBER.format(a_num="111111")),
+    ("Invalid new batch id", False, TEST_SCAN10, True, "UT000001", DocumentClasses.CORP,
+     validator.INVALID_BATCH_ID.format(batch_id="JUNK")),
+    ("Invalid update batch id", False, TEST_SCAN11, False, "UT000001", DocumentClasses.CORP,
+     validator.INVALID_BATCH_ID.format(batch_id="0")),
 ]
 # test data pattern is ({description}, {valid}, {req_type}, {doc_type}, {content_type}, {doc_class}, {ref_id}, {message_content})
 TEST_DATA_ADD = [
@@ -795,8 +815,6 @@ def test_validate_scanning(session, desc, valid, payload, is_new, cons_doc_id, d
         doc_scan: DocumentScanning = DocumentScanning.create_from_json(scan_json, cons_doc_id, doc_class)
         doc_scan.id = 200000000
         doc_scan.save()
-    elif desc == "Invalid new page count":
-        scan_json["pageCount"] = 0
     error_msg = validator.validate_scanning(scan_json, is_new)
     if valid:
         assert error_msg == ""
