@@ -148,8 +148,13 @@
   "scanningDetails": {
     "title": "Scanning Document Details",
     "accessionNumber": "Accession Number",
+    "accessionNumberPlaceholder": "Accession Number (Optional)",
+    "accessionNumberError": "Accession number must be 10 digits (e.g. 55-2222-0028)",
     "batchId": "Batch Number",
-    "pagesToScan": "Pages to Scan(Optional)",
+    "batchIdPlaceholder": "Batch Number (Optional)",
+    "batchIdError": "Batch number must be a whole number",
+    "pagesToScan": "Pages to Scan",
+    "pagesToScanPlaceholder": "Pages to Scan (Optional)",
     "scannedDate": "Scanned Date"
   },
   "cancelDialog": {
