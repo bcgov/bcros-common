@@ -15,6 +15,7 @@
 import sys
 
 import psycopg2
+from cloud_sql_connector import close_connector
 
 from doc_orphan_cleanup.config import Config
 from doc_orphan_cleanup.database import Database
@@ -84,3 +85,6 @@ def job(config: Config):
     finally:
         # Clean up: Close the database cursor and connection
         Database.close_app()
+        if config.DOC_ENGINE:
+            config.DOC_ENGINE.dispose()
+            close_connector()

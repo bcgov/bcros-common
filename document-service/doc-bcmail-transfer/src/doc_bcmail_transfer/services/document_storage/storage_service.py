@@ -188,7 +188,7 @@ class GoogleStorageService(StorageService):  # pylint: disable=too-few-public-me
         """Save a job status csv to the business bucket. Return a link."""
         try:
             logger.info(f"Saving status csv file to cloud storage, name={name}.")
-            credentials = GoogleAuthService.get_credentials()
+            credentials = GoogleAuthService.get_cs_signed_credentials()
             storage_client = storage.Client(credentials=credentials) if credentials else storage.Client()
             bucket = storage_client.bucket(cls.GCP_BUCKET_ID_BUS)
             blob = bucket.blob(name)

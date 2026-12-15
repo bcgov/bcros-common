@@ -35,6 +35,7 @@ ALL_COUNT_SUMMARY = {
     "LP_LLP": {"document_class": "", "max_doc_key": 0, "max_scan_date": "", "new_count": 0, "update_count": 0},
     "MHR": {"document_class": "", "max_doc_key": 0, "max_scan_date": "", "new_count": 0, "update_count": 0},
     "NR": {"document_class": "", "max_doc_key": 0, "max_scan_date": "", "new_count": 0, "update_count": 0},
+    "OTHER": {"document_class": "", "max_doc_key": 0, "max_scan_date": "", "new_count": 0, "update_count": 0},
     "PPR": {"document_class": "", "max_doc_key": 0, "max_scan_date": "", "new_count": 0, "update_count": 0},
     "SOCIETY": {"document_class": "", "max_doc_key": 0, "max_scan_date": "", "new_count": 0, "update_count": 0},
 }
@@ -157,7 +158,18 @@ select (select count(d.document_id)
            and d.document_id <= {society_key}
            and d.scanned_date is not null
            and d.scanned_date >= to_date('{society_scan_date}', 'YYYY-MM-DD')
-           and d.document_blob is not null) as soc_update_count
+           and d.document_blob is not null) as soc_update_count,
+       (select count(d.document_id)
+          from correspondence.client_document d
+         where d.legal_entity_key is null
+           and d.document_id > {other_key}) as other_new_count,
+        (select count(d.document_id)
+          from correspondence.client_document d
+         where d.legal_entity_key is null
+           and d.document_id <= {other_key}
+           and d.scanned_date is not null
+           and d.scanned_date >= to_date('{other_scan_date}', 'YYYY-MM-DD')
+           and d.document_blob is not null) as other_update_count
   from dual
 """
 QUERY_LEGACY_CLASS = """
@@ -228,6 +240,7 @@ QUERY_CLAUSE_LP_LLP = (
 )
 QUERY_CLAUSE_MHR = QUERY_CLAUSE_COMMON + " and substr(d.legal_entity_key, 1, 2) = 'MH'"
 QUERY_CLAUSE_NR = QUERY_CLAUSE_COMMON + " and upper(substr(d.legal_entity_key, 1, 2)) = 'NR'"
+QUERY_CLAUSE_OTHER = QUERY_CLAUSE_COMMON
 QUERY_CLAUSE_PPR = QUERY_CLAUSE_COMMON + " and substr(d.legal_entity_key, 1, 2) = 'PP'"
 QUERY_CLAUSE_SOCIETY = (
     QUERY_CLAUSE_COMMON
@@ -260,6 +273,7 @@ UPDATE_CLAUSE_LP_LLP = (
 )
 UPDATE_CLAUSE_MHR = " and substr(d.legal_entity_key, 1, 2) = 'MH'" + UPDATE_CLAUSE_COMMON
 UPDATE_CLAUSE_NR = " and upper(substr(d.legal_entity_key, 1, 2)) = 'NR'" + UPDATE_CLAUSE_COMMON
+UPDATE_CLAUSE_OTHER = UPDATE_CLAUSE_COMMON
 UPDATE_CLAUSE_PPR = " and substr(d.legal_entity_key, 1, 2) = 'PP'" + UPDATE_CLAUSE_COMMON
 UPDATE_CLAUSE_SOCIETY = (
     """
@@ -275,6 +289,7 @@ CLASS_NEW_CLAUSE = {
     "LP_LLP": QUERY_CLAUSE_LP_LLP,
     "MHR": QUERY_CLAUSE_MHR,
     "NR": QUERY_CLAUSE_NR,
+    "OTHER": QUERY_CLAUSE_OTHER,
     "PPR": QUERY_CLAUSE_PPR,
     "SOCIETY": QUERY_CLAUSE_SOCIETY,
 }
@@ -285,6 +300,7 @@ CLASS_UPDATE_CLAUSE = {
     "LP_LLP": UPDATE_CLAUSE_LP_LLP,
     "MHR": UPDATE_CLAUSE_MHR,
     "NR": UPDATE_CLAUSE_NR,
+    "OTHER": UPDATE_CLAUSE_OTHER,
     "PPR": UPDATE_CLAUSE_PPR,
     "SOCIETY": UPDATE_CLAUSE_SOCIETY,
 }
@@ -297,7 +313,7 @@ INSERT INTO staging_legacy_documents(doc_key, add_ts, document_id, document_type
            '{created_date}',
            {document_id},
            '{document_type}',
-           '{entity_id}',
+           {entity_id},
            {filename},
            {document_desc},
            {author},
@@ -315,7 +331,7 @@ INSERT INTO documents (id, document_service_id, add_ts, consumer_document_id, co
            get_service_doc_id(),
            (TO_TIMESTAMP('{created_date}', 'YYYY-MM-DD HH24:MI:SS') at time zone 'utc'),
            {document_id},
-           '{entity_id}',
+           {entity_id},
            {filename},
            (TO_TIMESTAMP('{filed_date}', 'YYYY-MM-DD HH24:MI:SS') at time zone 'utc'),
            {doc_storage_url},
@@ -359,7 +375,19 @@ class Database:  # pylint: disable=too-few-public-methods
     def init_app(config: Config):
         """Set up the job database connections and cursors."""
         logger.info("Job getting doc database connection and cursor.")
-        Database.doc_db_conn = psycopg2.connect(dsn=config.DOC_DB_URI)
+        if config.DOC_ENGINE:
+            Database.doc_db_conn = config.DOC_ENGINE.raw_connection()
+        elif config.DB_HOST:
+            # Need to do this with IAM token long passwords.
+            Database.doc_db_conn = psycopg2.connect(
+                host=config.DB_HOST,
+                port=config.DB_PORT,
+                dbname=config.DB_NAME,
+                user=config.DB_USER,
+                password=config.DB_PASSWORD,
+            )
+        else:
+            Database.doc_db_conn = psycopg2.connect(dsn=config.DOC_DB_URI)
         Database.doc_db_cursor = Database.doc_db_conn.cursor()
         logger.info("Job getting legacy database connection and cursor.")
         Database.legacy_db_conn = oracledb.connect(dsn=config.LEGACY_DB_URI)
@@ -383,6 +411,8 @@ class Database:  # pylint: disable=too-few-public-methods
         try:
             doc_class: str = class_info.get("document_class")
             class_query: str = QUERY_LEGACY_CLASS if doc_class != "MHR" else QUERY_LEGACY_CLASS_MHR
+            if doc_class == "OTHER":
+                class_query = class_query.replace("d.legal_entity_key is not null", "d.legal_entity_key is null")
             clause: str = CLASS_NEW_CLAUSE.get(doc_class) if new else CLASS_UPDATE_CLAUSE.get(doc_class)
             if new:
                 clause = clause.format(doc_id=class_info.get("max_doc_key"))
@@ -418,6 +448,8 @@ class Database:  # pylint: disable=too-few-public-methods
             ppr_scan_date=summary["PPR"].get("max_scan_date"),
             society_key=summary["SOCIETY"].get("max_doc_key"),
             society_scan_date=summary["SOCIETY"].get("max_scan_date"),
+            other_key=summary["OTHER"].get("max_doc_key"),
+            other_scan_date=summary["OTHER"].get("max_scan_date"),
         )
         return statement
 
@@ -455,6 +487,8 @@ class Database:  # pylint: disable=too-few-public-methods
         summary["PPR"]["update_count"] = int(legacy_row[13])
         summary["SOCIETY"]["new_count"] = int(legacy_row[14])
         summary["SOCIETY"]["update_count"] = int(legacy_row[15])
+        summary["OTHER"]["new_count"] = int(legacy_row[16])
+        summary["OTHER"]["update_count"] = int(legacy_row[17])
         logger.info(f"Loaded summary info: {json.dumps(summary)}")
         return summary
 
@@ -472,12 +506,14 @@ class Database:  # pylint: disable=too-few-public-methods
         event_id = rec_json.get("event_id") if rec_json.get("event_id") else "null"
         # Allow for no document ID (not scanned): NR and SOCIETY
         document_id = "'" + rec_json.get("document_id") + "'" if rec_json.get("document_id") else "null"
+        # Allow for no entity ID: OTHER class
+        entity_id = "'" + rec_json.get("entity_id") + "'" if rec_json.get("entity_id") else "null"
         sql_statement: str = INSERT_AUDIT_STATEMENT.format(
             doc_key=rec_json.get("doc_key"),
             created_date=rec_json.get("created_date"),
             document_id=document_id,
             document_type=rec_json.get("document_type"),
-            entity_id=rec_json.get("entity_id"),
+            entity_id=entity_id,
             filename=filename,
             document_desc=doc_desc,
             author=author,
@@ -510,12 +546,14 @@ class Database:  # pylint: disable=too-few-public-methods
         event_id = "'" + str(rec_json.get("event_id")) + "'" if rec_json.get("event_id") else "null"
         # Allow for no document ID (not scanned): NR and SOCIETY
         document_id = "'" + str(rec_json.get("document_id")) + "'"
+        # Allow for no entity ID: OTHER class
+        entity_id = "'" + rec_json.get("entity_id") + "'" if rec_json.get("entity_id") else "null"
         if not rec_json.get("document_id"):
             document_id = "get_document_number()"
         sql_statement: str = INSERT_DOC_STATEMENT.format(
             created_date=rec_json.get("created_date"),
             document_id=document_id,
-            entity_id=rec_json.get("entity_id"),
+            entity_id=entity_id,
             filename=filename,
             filed_date=rec_json.get("filed_date"),
             doc_storage_url=storage_url,
