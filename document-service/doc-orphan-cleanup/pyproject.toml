@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "doc-orphan-cleanup"
-version = "0.0.1"
+version = "0.0.2"
 description = ""
 authors = ["dlovett <doug@daxiom.com>"]
 license = "BSD 3"
@@ -17,8 +17,10 @@ cachecontrol = "^0.14.0"
 structured-logging = { git = "https://github.com/bcgov/sbc-connect-common.git", subdirectory = "python/structured-logging", branch = "main" }
 oauthlib = "^3.2.2"
 grpcio-status = "^1.51.3"
-pytz = "^2022.7.1"
+pytz = ">=2026.2,<2027.0"
 datedelta = "^1.4"
+cloud-sql-connector = {git = "https://github.com/bcgov/sbc-connect-common.git", rev = "main", subdirectory = "python/cloud-sql-connector"}
+sqlalchemy = "2.1.0"
 
 
 [tool.poetry.group.test.dependencies]

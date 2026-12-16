@@ -21,6 +21,7 @@ import sys
 from datetime import datetime as _datetime
 
 import psycopg2
+from cloud_sql_connector import close_connector
 
 from doc_legacy_migration.config import Config
 from doc_legacy_migration.database import Database
@@ -31,7 +32,7 @@ from doc_legacy_migration.utils.logging import logger
 # import pytz
 
 
-DOCUMENT_CLASSES = ["COOP", "CORP", "FIRM", "LP_LLP", "MHR", "NR", "PPR", "SOCIETY"]
+DOCUMENT_CLASSES = ["COOP", "CORP", "FIRM", "LP_LLP", "MHR", "NR", "OTHER", "PPR", "SOCIETY"]
 STORAGE_DOC_NAME = "{legacy_date}/{doc_type}-{doc_key}.pdf"
 CSV_FILENAME = "csv/tracking-{doc_class}-{change_type}-{job_date}.csv"
 CSV_LINE = (
@@ -46,6 +47,7 @@ TO_STORAGE_TYPE = {
     "COOP": DocumentTypes.BUSINESS,
     "FIRM": DocumentTypes.BUSINESS,
     "LP_LLP": DocumentTypes.BUSINESS,
+    "OTHER": DocumentTypes.BUSINESS,
     "SOCIETY": DocumentTypes.BUSINESS,
 }
 
@@ -63,9 +65,9 @@ def update_tracking_info(tracking_info: str, rec_json: dict) -> str:
         status=rec_json.get("status"),
         key=rec_json.get("doc_key"),
         create_dt=rec_json.get("created_date"),
-        doc_id=rec_json.get("document_id"),
+        doc_id=rec_json.get("document_id") if rec_json.get("document_id") else "",
         doc_type=rec_json.get("document_type"),
-        entity_id=rec_json.get("entity_id"),
+        entity_id=rec_json.get("entity_id") if rec_json.get("entity_id") else "",
         fname=rec_json.get("filename") if rec_json.get("filename") else "",
         version=rec_json.get("version"),
         file_dt=rec_json.get("filed_date"),
@@ -119,7 +121,7 @@ def get_legacy_json(row: dict, document_class: str) -> dict:
         "created_date": str(row[1]),
         "document_id": str(row[2]) if row[2] else None,
         "document_type": str(row[3]),
-        "entity_id": str(row[4]),
+        "entity_id": str(row[4]) if row[4] else None,
         "filename": str(row[5]) if row[5] else None,
         "document_desc": doc_desc,
         "author": author,
@@ -231,8 +233,8 @@ def log_job_summary(class_counts: dict):
             dclass=class_info.get("document_class"),
             new=class_info.get("new_count"),
             update=class_info.get("update_count"),
-            err_new=class_info.get("err_count_new"),
-            err_update=class_info.get("err_count_update"),
+            err_new=class_info.get("err_count_new", 0),
+            err_update=class_info.get("err_count_update", 0),
         )
     logger.info(job_info)
 
@@ -290,3 +292,6 @@ def job(config: Config):
     finally:
         # Clean up: Close the database cursor and connection
         Database.close_app()
+        if config.DOC_ENGINE:
+            config.DOC_ENGINE.dispose()
+            close_connector()
