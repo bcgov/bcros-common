@@ -228,6 +228,9 @@
         font-size: 12px;
         margin-top: 0;
       }
+      .online-instructions > p.payment-due {
+        padding-bottom: 12px;
+      }
 
       .mb-0 {
         margin-bottom: 0px;
@@ -499,6 +502,13 @@
               Online Banking
             </div>
             <div class="online-instructions">
+              {% if paymentDueDate %}
+              <p class="payment-due">
+                <span class="font-bold">Must be paid by {{paymentDueDate}}.</span>
+                We must receive your full payment by this date, or this transaction will be cancelled.
+                Online banking payments can take 2 to 5 days to arrive.
+              </p>
+              {% endif %}
               <p>
                 1. Sign in to your financial institution's online banking website or app<br>
                 2. Go to your financial institution's bill payment page<br>
@@ -506,7 +516,7 @@
                 4. Enter this payment identifier as your account number: <span class="font-bold">{{accountNumber}}</span><br>
                 5. Submit your payment for the balance due<br>
               </p>
-              
+
               <p>BC Registries and Online Services <span class="font-bold">must receive payment in full</span> from your financial institution prior to the release
               of the items listed on this invoice. Receipt of an online banking payment generally takes <span class="font-bold"> 3 days </span> from when you make the payment with your financial institution.</p>
             </div>
