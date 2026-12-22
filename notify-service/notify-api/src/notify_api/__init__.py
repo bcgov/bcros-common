@@ -126,7 +126,7 @@ def create_app(run_mode: str = APP_RUNNING_ENVIRONMENT) -> Flask:
         from flask_swagger_ui import get_swaggerui_blueprint
 
         swagger_url = "/docs"
-        api_url = "/static/openapi.yaml"
+        api_url = "/static/notify-api-spec.yaml"
         swaggerui_blueprint = get_swaggerui_blueprint(
             swagger_url,
             api_url,

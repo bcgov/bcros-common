@@ -1,0 +1,397 @@
+openapi: 3.0.1
+info:
+  title: BC Registries Notify API
+  description: |-
+    <p>BC Registries Notify API sends and manages email and SMS notifications across BC Registries services.</p>
+    <ul>
+      <li><strong>Notifications</strong>: create and retrieve notifications.</li>
+      <li><strong>Callbacks</strong>: receive delivery status changes from BC Notify providers.</li>
+    </ul>
+    Most API endpoints require a bearer token obtained through BC Registries authentication. Callback endpoints use an HMAC signature in the <code>X-Webhook-Signature</code> header when a webhook secret is configured; otherwise they fall back to the JWT callback role authorization.
+  version: 5.0.0
+  contact:
+    name: BC Registries
+    email: bcregistries@gov.bc.ca
+  license:
+    name: Apache 2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
+
+tags:
+  - name: Notifications
+  - name: Callback
+  - name: Operations
+
+paths:
+  /api/v1/notify:
+    post:
+      summary: Send an email notification
+      description: Create and queue an email notification. Notifications may be held while queue mode is enabled.
+      tags:
+        - Notifications
+      operationId: send_notification
+      security:
+        - JWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationRequest'
+      responses:
+        '200':
+          description: Notification created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationResponse'
+        '400':
+          description: Invalid notification request
+        '401':
+          description: Not Authorized
+        '403':
+          description: Not Authorized (insufficient role)
+
+  /api/v1/notify/{notification_id}:
+    parameters:
+      - name: notification_id
+        in: path
+        description: Notification identifier
+        required: true
+        schema:
+          type: string
+    get:
+      summary: Get a notification
+      description: Retrieve a notification by its identifier. Historical records are included as a fallback.
+      tags:
+        - Notifications
+      operationId: get_notification
+      security:
+        - JWT: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationResponse'
+        '400':
+          description: Invalid notification identifier
+        '401':
+          description: Not Authorized
+        '404':
+          description: Notification not found
+
+  /api/v1/notify/status/{notification_status}:
+    parameters:
+      - name: notification_status
+        in: path
+        description: Notification status filter
+        required: true
+        schema:
+          type: string
+          enum:
+            - PENDING
+            - FAILURE
+    get:
+      summary: Find notifications by status
+      description: Retrieve notifications with PENDING or FAILURE status.
+      tags:
+        - Notifications
+      operationId: find_notifications
+      security:
+        - JWT: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  notifications:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/NotificationResponse'
+        '400':
+          description: Invalid notification status
+        '401':
+          description: Not Authorized
+
+  /api/v2/callback/:
+    post:
+      summary: Receive a BC Notify callback
+      description: |-
+        Receive a notification status changed event from BC Notify.
+        When <code>BC_NOTIFY_WEBHOOK_SECRET</code> is configured, authenticate with <code>X-Webhook-Signature</code>.
+        When it is unset, authenticate with a bearer token carrying the BC Notify callback role.
+      tags:
+        - Callback
+      operationId: bc_notify_callback
+      security:
+        - WebhookSignature: []
+        - JWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BCNotifyCallbackRequest'
+      responses:
+        '200':
+          description: Callback processed
+        '401':
+          description: Invalid or missing webhook signature
+
+  /api/v2/callback/housing:
+    post:
+      summary: Receive a BC Notify Housing callback
+      description: |-
+        Receive a notification status changed event from BC Notify Housing.
+        When <code>BC_NOTIFY_HOUSING_WEBHOOK_SECRET</code> is configured, authenticate with <code>X-Webhook-Signature</code>.
+        When it is unset, authenticate with a bearer token carrying the BC Notify callback role.
+      tags:
+        - Callback
+      operationId: bc_notify_housing_callback
+      security:
+        - HousingWebhookSignature: []
+        - JWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BCNotifyCallbackRequest'
+      responses:
+        '200':
+          description: Callback processed
+        '401':
+          description: Invalid or missing webhook signature
+
+  /meta/info:
+    get:
+      summary: Get API metadata
+      tags:
+        - Operations
+      operationId: get_api_metadata
+      responses:
+        '200':
+          description: API metadata
+
+  /ops/healthz:
+    get:
+      summary: Check application health
+      tags:
+        - Operations
+      operationId: get_health
+      responses:
+        '200':
+          description: Application is healthy
+
+  /ops/readyz:
+    get:
+      summary: Check application readiness
+      tags:
+        - Operations
+      operationId: get_readiness
+      responses:
+        '200':
+          description: Application is ready
+
+components:
+  securitySchemes:
+    JWT:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Bearer token from BC Registries authentication
+    WebhookSignature:
+      type: apiKey
+      in: header
+      name: X-Webhook-Signature
+      description: HMAC-SHA256 signature formatted as sha256=&lt;hex digest&gt;
+    HousingWebhookSignature:
+      type: apiKey
+      in: header
+      name: X-Webhook-Signature
+      description: HMAC-SHA256 signature using the BC Notify Housing webhook secret
+
+  schemas:
+    NotificationRequest:
+      type: object
+      required:
+        - recipients
+        - content
+      properties:
+        recipients:
+          type: string
+          description: Comma-separated email addresses
+          example: user@example.com
+        requestBy:
+          type: string
+          description: Requesting service
+          example: business-ar
+        notifyType:
+          type: string
+          description: Notification type
+          enum:
+            - EMAIL
+          example: EMAIL
+        content:
+          $ref: '#/components/schemas/NotificationContent'
+
+    NotificationContent:
+      type: object
+      required:
+        - subject
+        - body
+      properties:
+        subject:
+          type: string
+          example: Important notification
+        body:
+          type: string
+          description: Email body; HTML is supported
+          example: <p>Hello, this is a notification.</p>
+        attachments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Attachment'
+
+    Attachment:
+      type: object
+      required:
+        - fileName
+        - attachOrder
+      anyOf:
+        - required:
+            - fileBytes
+        - required:
+            - fileUrl
+      properties:
+        fileName:
+          type: string
+          example: report.pdf
+        fileBytes:
+          type: string
+          format: byte
+        fileUrl:
+          type: string
+          format: uri
+        attachOrder:
+          type: integer
+          example: 1
+
+    NotificationResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Notification identifier
+        notificationId:
+          type: integer
+          description: Identifier for a historical notification
+        recipients:
+          type: string
+        requestDate:
+          type: string
+          format: date-time
+        requestBy:
+          type: string
+        product:
+          type: string
+          nullable: true
+          enum:
+            - Business
+            - Account
+            - Pay
+            - Names
+            - STRR
+            - Assets
+            - Business Search
+            - Person Search
+            - RPT
+        sentDate:
+          type: string
+          format: date-time
+        subject:
+          type: string
+          description: Subject available on historical notification records
+        notifyType:
+          type: string
+          enum:
+            - EMAIL
+            - TEXT
+        notifyStatus:
+          type: string
+          enum:
+            - PENDING
+            - QUEUED
+            - SENT
+            - DELIVERED
+            - FAILURE
+            - FORWARDED
+            - EXPIRED
+            - HELD
+        notifyProvider:
+          type: string
+          enum:
+            - SMTP
+            - GC_NOTIFY
+            - HOUSING
+            - BC_NOTIFY
+            - BC_NOTIFY_HOUSING
+            - BC_NOTIFY_SMS
+            - BC_NOTIFY_HOUSING_SMS
+        notify_response_id:
+          type: string
+        notify_status:
+          type: string
+
+    BCNotifyCallbackRequest:
+      type: object
+      required:
+        - event
+        - notificationId
+        - tenantId
+        - data
+        - deliveredAt
+      properties:
+        event:
+          type: string
+          example: notification.status.changed
+        notificationId:
+          type: string
+        tenantId:
+          type: string
+        data:
+          type: object
+          required:
+            - notifyId
+            - status
+            - statusDisplayName
+            - channel
+            - createdAt
+            - updatedAt
+          properties:
+            notifyId:
+              type: string
+            status:
+              type: string
+              example: completed
+            statusDisplayName:
+              type: string
+              example: Completed
+            channel:
+              type: string
+              enum:
+                - EMAIL
+                - SMS
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
+        deliveredAt:
+          type: string
+          format: date-time
