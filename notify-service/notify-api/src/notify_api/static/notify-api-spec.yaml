@@ -7,7 +7,7 @@ info:
       <li><strong>Notifications</strong>: create and retrieve notifications.</li>
       <li><strong>Callbacks</strong>: receive delivery status changes from BC Notify providers.</li>
     </ul>
-    Most API endpoints require a bearer token obtained through BC Registries authentication. Callback endpoints use an HMAC signature in the <code>X-Webhook-Signature</code> header.
+    Most API endpoints require a bearer token obtained through BC Registries authentication. Callback endpoints use an HMAC signature in the <code>X-Webhook-Signature</code> header when a webhook secret is configured; otherwise they fall back to the JWT callback role authorization.
   version: 5.0.0
   contact:
     name: BC Registries
@@ -120,12 +120,16 @@ paths:
   /api/v2/callback/:
     post:
       summary: Receive a BC Notify callback
-      description: Receive a notification status changed event from BC Notify.
+      description: |-
+        Receive a notification status changed event from BC Notify.
+        When <code>BC_NOTIFY_WEBHOOK_SECRET</code> is configured, authenticate with <code>X-Webhook-Signature</code>.
+        When it is unset, authenticate with a bearer token carrying the BC Notify callback role.
       tags:
         - Callback
       operationId: bc_notify_callback
       security:
         - WebhookSignature: []
+        - JWT: []
       requestBody:
         required: true
         content:
@@ -141,12 +145,16 @@ paths:
   /api/v2/callback/housing:
     post:
       summary: Receive a BC Notify Housing callback
-      description: Receive a notification status changed event from BC Notify Housing.
+      description: |-
+        Receive a notification status changed event from BC Notify Housing.
+        When <code>BC_NOTIFY_HOUSING_WEBHOOK_SECRET</code> is configured, authenticate with <code>X-Webhook-Signature</code>.
+        When it is unset, authenticate with a bearer token carrying the BC Notify callback role.
       tags:
         - Callback
       operationId: bc_notify_housing_callback
       security:
         - HousingWebhookSignature: []
+        - JWT: []
       requestBody:
         required: true
         content:
@@ -254,6 +262,11 @@ components:
       required:
         - fileName
         - attachOrder
+      anyOf:
+        - required:
+            - fileBytes
+        - required:
+            - fileUrl
       properties:
         fileName:
           type: string
@@ -300,6 +313,9 @@ components:
         sentDate:
           type: string
           format: date-time
+        subject:
+          type: string
+          description: Subject available on historical notification records
         notifyType:
           type: string
           enum:
@@ -326,9 +342,9 @@ components:
             - BC_NOTIFY_HOUSING
             - BC_NOTIFY_SMS
             - BC_NOTIFY_HOUSING_SMS
-        notifyResponseId:
+        notify_response_id:
           type: string
-        notifyStatusDisplay:
+        notify_status:
           type: string
 
     BCNotifyCallbackRequest:
