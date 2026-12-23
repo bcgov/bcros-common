@@ -209,7 +209,6 @@ def get_search_results(request_info: RequestInfo, filter_clause: str, filter_par
         query_filter = SEARCH_FILTER_BASE + filter_clause
         query_text: str = SEARCH_ANY_BASE if not request_info.document_class else SEARCH_CLASS_BASE
         query_text = query_text.format(filter=query_filter) + sort_clause + SEARCH_PAGE_OFFSET
-        print(query_text)
         logger.debug(f"get_search_results executing query doc id filter {query_text}")
         qresults = db.session.execute(text(query_text), filter_params)
         rows = qresults.fetchall()
