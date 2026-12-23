@@ -421,6 +421,37 @@ TEST_DATA_APP_EVENT_ALL = [
     ("Invalid filename", "FILING", None, "X", validator.INVALID_FILENAME.format(filename="X")),
     ("Invalid report type", "X", None, "file.pdf", validator.INVALID_REPORT_TYPE.format(report_type="X")),
 ]
+# test data pattern is ({valid}, {criteria}, {direction}, {message_content})
+TEST_DATA_SEARCH_SORT = [
+    (True, "consumerDocumentId", "asc", None),
+    (True, "consumerIdentifier", "asc", None),
+    (True, "consumerFilingDate", "asc", None),
+    (True, "consumerFilename", "asc", None),
+    (True, "documentType", "asc", None),
+    (True, "description", "asc", None),
+    (True, "consumerDocumentId", "ascending", None),
+    (True, "consumerIdentifier", "ascending", None),
+    (True, "consumerFilingDate", "ascending", None),
+    (True, "consumerFilename", "ascending", None),
+    (True, "documentType", "ascending", None),
+    (True, "description", "ascending", None),
+    (True, "consumerDocumentId", "desc", None),
+    (True, "consumerIdentifier", "desc", None),
+    (True, "consumerFilingDate", "desc", None),
+    (True, "consumerFilename", "desc", None),
+    (True, "documentType", "desc", None),
+    (True, "description", "desc", None),
+    (True, "consumerDocumentId", "descending", None),
+    (True, "consumerIdentifier", "descending", None),
+    (True, "consumerFilingDate", "descending", None),
+    (True, "consumerFilename", "descending", None),
+    (True, "documentType", "descending", None),
+    (True, "description", "descending", None),
+    (False, "consumerIdentifier", None, validator.MISSING_SORT_DIRECTION),
+    (False, None, "asc", validator.MISSING_SORT_CRITERIA),
+    (False, "junk", "asc", validator.INVALID_SORT_CRITERIA.format(val="junk")),
+    (False, "consumerIdentifier", "junk", validator.INVALID_SORT_DIRECTION.format(val="junk")),
+]
 
 
 @pytest.mark.parametrize("desc,rep_type,doc_type,filename,message_content", TEST_DATA_APP_EVENT_ALL)
@@ -834,3 +865,19 @@ def test_doc_id_checksum(session, desc, valid, doc_id):
     """Assert that the check digit algorithm doc id validation works as expected."""
     result = validator.checksum_valid(doc_id)
     assert valid == result
+
+
+@pytest.mark.parametrize("valid,criteria,direction,message_content", TEST_DATA_SEARCH_SORT)
+def test_validate_search_sort(session, valid, criteria, direction, message_content):
+    """Assert that new get request validation works as expected for scan and file dates."""
+    # setup
+    info: RequestInfo = RequestInfo(RequestTypes.GET, "NA", None, "NA")
+    info.sort_criteria_name = criteria
+    info.sort_direction = direction
+    error_msg = validator.validate_search_sort(info)
+
+    if valid:
+        assert error_msg == ""
+    else:
+        assert error_msg != ""
+        assert error_msg.find(message_content) != -1

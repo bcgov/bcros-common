@@ -38,6 +38,15 @@ ENTITY_ID_MIN: int = 4
 ENTITY_ID_MAX: int = 20
 FILENAME_MIN: int = 5
 FILENAME_MAX: int = 1000
+VALID_SORT_DIRECTION = ["asc", "ascending", "desc", "descending"]
+VALID_SORT_CRITERIA = [
+    "consumerdocumentid",
+    "consumeridentifier",
+    "consumerfilingdate",
+    "consumerfilename",
+    "documenttype",
+    "description",
+]
 VALIDATOR_ERROR = "Error performing new request extra validation. "
 INVALID_DOC_TYPE = "Request invalid: unrecognized document type {doc_type}. "
 INACTIVE_DOC_TYPE = "Request invalid: document type {doc_type} is not active. "
@@ -78,7 +87,11 @@ MISSING_REP_DOC_TYPE = "Request invalid: list item {index} either reportType or 
 INVALID_REP_DOC_TYPE = "Request invalid: list item {index} only one of reportType and documentType is allowed. "
 MISSING_REP_FILENAME = "Request invalid: list item {index} missing required name (filename). "
 INVALID_BATCH_ID = "Request invalid: scanning information batchId {batch_id} must be an integer > 1. "
-INVALID_ACCESSION_NUMBER = "Request invalid: scanning accessionNUmber {a_num} must be 10 digits with dashes. "
+INVALID_ACCESSION_NUMBER = "Request invalid: scanning accessionNumber {a_num} must be 10 digits with dashes removed. "
+MISSING_SORT_CRITERIA = "Request invalid: sortCriteriaName required if sortDirection is provided. "
+MISSING_SORT_DIRECTION = "Request invalid: sortDirection required if sortCriteriaName is provided. "
+INVALID_SORT_DIRECTION = "Request invalid: sortDirection {val} is not a value published in the API specification. "
+INVALID_SORT_CRITERIA = "Request invalid: sortCriteriaName {val} is not a value published in the API specification. "
 
 
 def validate_request(info: RequestInfo) -> str:
@@ -235,6 +248,7 @@ def validate_get(info: RequestInfo, error_msg: str) -> str:
             ):
                 error_msg += MISSING_QUERY_PARAMS
         error_msg += validate_search_dates(info)
+        error_msg += validate_search_sort(info)
     except Exception as validation_exception:  # noqa: B902; eat all errors
         logger.error("validate_get exception: " + str(validation_exception))
         error_msg += VALIDATOR_ERROR
@@ -478,30 +492,30 @@ def validate_scan_info(request_json: dict) -> str:  # pylint: disable=too-many-b
         try:
             test_date = model_utils.ts_from_iso_date_noon(scan_date)
             if not test_date:
-                error_msg = INVALID_SCAN_DATE.format(param_date=scan_date)
+                error_msg += INVALID_SCAN_DATE.format(param_date=scan_date)
         except Exception:  # noqa: B902; eat all errors
-            error_msg = INVALID_SCAN_DATE.format(param_date=scan_date)
+            error_msg += INVALID_SCAN_DATE.format(param_date=scan_date)
 
     if request_json.get("batchId"):
         batch_id = str(request_json.get("batchId")).strip()
         try:
             test = int(batch_id)
             if test < 1:
-                error_msg = INVALID_BATCH_ID.format(batch_id=batch_id)
+                error_msg += INVALID_BATCH_ID.format(batch_id=batch_id)
             else:
                 request_json["batchId"] = batch_id
         except ValueError:
-            error_msg = INVALID_BATCH_ID.format(batch_id=batch_id)
+            error_msg += INVALID_BATCH_ID.format(batch_id=batch_id)
 
     if "pageCount" in request_json:
         page_count = request_json.get("pageCount")
         if not 1 <= page_count <= 9999:
-            error_msg = INVALID_PAGE_COUNT.format(page_count=page_count)
+            error_msg += INVALID_PAGE_COUNT.format(page_count=page_count)
 
     if request_json.get("accessionNumber"):
         a_num = str(request_json.get("accessionNumber")).strip().replace("-", "")
         if len(a_num) != 10 or not re.fullmatch(r"[0-9]{10}", a_num):
-            error_msg = INVALID_ACCESSION_NUMBER.format(a_num=a_num)
+            error_msg += INVALID_ACCESSION_NUMBER.format(a_num=a_num)
         else:
             request_json["accessionNumber"] = a_num
     return error_msg
@@ -590,6 +604,22 @@ def validate_search_dates(info: RequestInfo) -> str:
             error_msg += INVALID_END_DATE.format(param_date=info.query_end_date)
     if end_date and start_date and end_date < start_date:
         error_msg += INVALID_START_END_DATE.format(end_date=info.query_end_date, start_date=info.query_start_date)
+    return error_msg
+
+
+def validate_search_sort(info: RequestInfo) -> str:
+    """Check that the search sorting request parameters are valid."""
+    error_msg: str = ""
+    if not info.sort_criteria_name and not info.sort_direction:
+        return error_msg
+    if not info.sort_criteria_name and info.sort_direction:
+        error_msg += MISSING_SORT_CRITERIA
+    elif info.sort_criteria_name and not info.sort_direction:
+        error_msg += MISSING_SORT_DIRECTION
+    if info.sort_criteria_name and info.sort_criteria_name.lower() not in VALID_SORT_CRITERIA:
+        error_msg += INVALID_SORT_CRITERIA.format(val=info.sort_criteria_name)
+    if info.sort_direction and info.sort_direction.lower() not in VALID_SORT_DIRECTION:
+        error_msg += INVALID_SORT_DIRECTION.format(val=info.sort_direction)
     return error_msg
 
 

@@ -45,8 +45,7 @@ select d2.document_service_id, d2.add_ts, d2.consumer_document_id, d2.consumer_i
   from documents d2, document_types dt, document_classes dc
  where d2.document_type = dt.document_type
    and d2.document_class = dc.document_class and dc.document_class != 'DELETED'
-   and d2.consumer_document_id in (?)
- order by d2.add_ts desc
+   and d2.consumer_document_id in ({filter})
 """
 SEARCH_CLASS_BASE = """
 select d2.document_service_id, d2.add_ts, d2.consumer_document_id, d2.consumer_identifier, d2.consumer_filename,
@@ -56,8 +55,7 @@ select d2.document_service_id, d2.add_ts, d2.consumer_document_id, d2.consumer_i
  where d2.document_type = dt.document_type
    and d2.document_class = dc.document_class and dc.document_class != 'DELETED'
    and d2.document_class = :query_doc_class
-   and d2.consumer_document_id in (?)
- order by d2.add_ts desc
+   and d2.consumer_document_id in ({filter})
 """
 SEARCH_COUNT_ANY_BASE = """
 select count(distinct d.consumer_document_id)
@@ -65,12 +63,11 @@ select count(distinct d.consumer_document_id)
  where d.document_type = dt.document_type and d.document_class != 'DELETED'
 """
 SEARCH_FILTER_BASE = """
-select distinct consumer_document_id
-  from (select d.consumer_document_id
-          from documents d, document_types dt2
-         where d.document_type = dt2.document_type and d.document_class != 'DELETED'
+select distinct d.consumer_document_id
+  from documents d, document_types dt2
+ where d.document_type = dt2.document_type and d.document_class != 'DELETED'
 """
-SEARCH_SORT_DEFAULT = " ORDER BY d.add_ts DESC"
+SEARCH_SORT_DEFAULT = " ORDER BY d2.add_ts DESC"
 SEARCH_SORT_DOC_ID = " ORDER BY d.consumer_document_id, d.add_ts DESC"
 SEARCH_FILTER_DOC_CLASS = " AND d.document_class = :query_doc_class"
 SEARCH_FILTER_DOC_TYPE = " AND d.document_type = :query_doc_type"
@@ -83,9 +80,26 @@ SEARCH_FILTER_CREATE_DATE = (
     " AND d.add_ts BETWEEN TO_TIMESTAMP(:query_start, 'YYYY-MM-DD HH24:MI:SS') AND "
     + "TO_TIMESTAMP(:query_end, 'YYYY-MM-DD HH24:MI:SS')"
 )
+SEARCH_FILTER_FILING_DATE = (
+    " AND d.consumer_filing_date BETWEEN TO_TIMESTAMP(:query_start, 'YYYY-MM-DD HH24:MI:SS') AND "
+    + "TO_TIMESTAMP(:query_end, 'YYYY-MM-DD HH24:MI:SS')"
+)
 SEARCH_PAGE_SIZE: int = 100
-SEARCH_PAGE_OFFSET = f" as q LIMIT {SEARCH_PAGE_SIZE} OFFSET :query_offset"
-SEARCH_PAGE_CLAUSE = SEARCH_SORT_DEFAULT + ")" + SEARCH_PAGE_OFFSET
+SEARCH_PAGE_OFFSET = f" LIMIT {SEARCH_PAGE_SIZE} OFFSET :query_offset"
+SORT_CRITERIA_MAPPING = {
+    "consumeridentifier": " ORDER BY d2.consumer_identifier",
+    "consumerdocumentid": " ORDER BY d2.consumer_document_id",
+    "consumerfilingdate": " ORDER BY d2.consumer_filing_date",
+    "consumerfilename": " ORDER BY d2.consumer_filename",
+    "documenttype": " ORDER BY d2.document_type",
+    "description": " ORDER BY d2.description",
+}
+SORT_DIRECTION_MAPPING = {
+    "asc": " ASC",
+    "ascending": " ASC",
+    "desc": " DESC",
+    "descending": " DESC",
+}
 
 
 def build_result_json(row, merge_doc_id: bool = False) -> dict:
@@ -124,7 +138,7 @@ def build_filter_clause(request_info: RequestInfo) -> str:
     if request_info.document_type:
         clause += SEARCH_FILTER_DOC_TYPE
     if request_info.query_start_date and request_info.query_end_date:
-        clause += SEARCH_FILTER_CREATE_DATE
+        clause += SEARCH_FILTER_FILING_DATE
     if request_info.consumer_identifier:
         clause += SEARCH_FILTER_CONS_ID_PARTIAL
     if request_info.consumer_doc_id:
@@ -132,6 +146,20 @@ def build_filter_clause(request_info: RequestInfo) -> str:
     if request_info.consumer_filename:
         clause += SEARCH_FILTER_FILENAME
     return clause
+
+
+def build_sort_clause(request_info: RequestInfo) -> str:
+    """Build search query optional sort by from the request parameters. Default is add_ts descending."""
+    if (
+        request_info.sort_direction
+        and request_info.sort_criteria_name
+        and SORT_CRITERIA_MAPPING.get(request_info.sort_criteria_name.lower())
+        and SORT_DIRECTION_MAPPING.get(request_info.sort_direction.lower())
+    ):
+        return SORT_CRITERIA_MAPPING.get(request_info.sort_criteria_name.lower()) + SORT_DIRECTION_MAPPING.get(
+            request_info.sort_direction.lower()
+        )
+    return SEARCH_SORT_DEFAULT
 
 
 def build_filter_params(request_info: RequestInfo) -> dict:
@@ -177,11 +205,12 @@ def get_search_results(request_info: RequestInfo, filter_clause: str, filter_par
     """Build search results based on the request parameters."""
     results = []
     try:
-        query_filter_doc_id = SEARCH_FILTER_BASE + filter_clause + SEARCH_PAGE_CLAUSE
+        sort_clause: str = build_sort_clause(request_info)
+        query_filter = SEARCH_FILTER_BASE + filter_clause
         query_text: str = SEARCH_ANY_BASE if not request_info.document_class else SEARCH_CLASS_BASE
-        query = text(query_text.replace("?", query_filter_doc_id))
-        logger.debug(f"get_search_results executing query doc id filter {query_filter_doc_id}")
-        qresults = db.session.execute(query, filter_params)
+        query_text = query_text.format(filter=query_filter) + sort_clause + SEARCH_PAGE_OFFSET
+        logger.debug(f"get_search_results executing query doc id filter {query_text}")
+        qresults = db.session.execute(text(query_text), filter_params)
         rows = qresults.fetchall()
         if rows is None:
             return results
