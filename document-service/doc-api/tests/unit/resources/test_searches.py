@@ -50,11 +50,11 @@ PARAM_CONSUMER_ID_NONE = "?consumerIdentifier=XXXXXXX"
 PARAM_DOC_SERVICE_ID = "?documentServiceId="
 PARAM_CONSUMER_DOC_ID = "?consumerDocumentId=" + TEST_DOC_ID
 PARAMS_DATE_INVALID = "?queryStartDate=2024-07-30"
-PARAMS_DATE_VALID = "?queryStartDate=2023-07-30&queryEndDate=2023-07-30"
-PARAMS_DATE_DOC_TYPE_VALID = "?queryStartDate=2023-07-30&queryEndDate=2024-03-30&documentType=" + DOC_TYPE1
-PARAMS_DATE_CONS_ID_VALID = "?queryStartDate=2023-07-30&queryEndDate=2024-03-30&consumerIdentifier=" + TEST_CONSUMER_ID
+PARAMS_DATE_VALID = "?queryStartDate=2024-07-25&queryEndDate=2024-07-25"
+PARAMS_DATE_DOC_TYPE_VALID = PARAMS_DATE_VALID + "&documentType=" + DOC_TYPE1
+PARAMS_DATE_CONS_ID_VALID = PARAMS_DATE_VALID + "&consumerIdentifier=" + TEST_CONSUMER_ID
 PARAMS_DATE_CLASS_ALL_VALID = (
-    "?queryStartDate=2023-07-30&queryEndDate=2024-03-30&consumerIdentifier="
+    PARAMS_DATE_VALID + "&consumerIdentifier="
     + TEST_CONSUMER_ID
     + "&documentType="
     + DOC_TYPE1
@@ -66,10 +66,15 @@ PARAMS_ALL_VALID = (
     + "&consumerFileName=change_director"
 )
 PARAM_CLASS_INVALID = "?documentClass=JUNK"
+PARAMS_SORT_CRITERIA_INVALID = "?sortCriteriaName=junk&sortDirection=asc"
+PARAMS_SORT_VALID = PARAMS_DATE_VALID + "&sortCriteriaName=consumerFilingDate&sortDirection=desc"
 PARAMS_COOP1 = "?consumerIdentifier=CP1012680&consumerFilename=coop_test.pdf&consumerFilingDate=2024-07-25"
-PATH_COOP1: str = "/api/v1/documents/COOP/COOP_RULES" + PARAMS_COOP1 + "&consumerReferenceId=864077"
+PARAMS_CORP1 = "?consumerIdentifier=BC1012681&consumerFilename=correction_test.pdf&consumerFilingDate=2026-09-25"
+PATH_COOP1: str = f"/api/v1/documents/COOP/COOP_RULES{PARAMS_COOP1}&consumerReferenceId=864077"
 CERT_COOP_INFILE = "tests/unit/reports/data/coop-mem-filing-1.pdf"
 CERT_COOP_OUTFILE = "tests/unit/reports/data/coop-mem-filing-ex1.pdf"
+CERT_FORM_INFILE = "tests/unit/reports/data/form47-correction.pdf"
+CERT_FORM_OUTFILE = "tests/unit/reports/data/form47-updated.pdf"
 
 
 # testdata pattern is ({description}, {params}, {roles}, {account}, {doc_class}, {status})
@@ -107,10 +112,12 @@ TEST_SEARCH_DATA_CLASS = [
 TEST_SEARCH_DATA = [
     ("Invalid doc class", PARAM_CLASS_INVALID, STAFF_ROLES, "UT1234", HTTPStatus.BAD_REQUEST, True),
     ("Invalid date params", PARAMS_DATE_INVALID, STAFF_ROLES, "UT1234", HTTPStatus.BAD_REQUEST, True),
+    ("Invalid sort criteria param", PARAMS_SORT_CRITERIA_INVALID, STAFF_ROLES, "UT1234", HTTPStatus.BAD_REQUEST, True),
     ("Staff missing account", PARAM_CONSUMER_ID, STAFF_ROLES, None, HTTPStatus.BAD_REQUEST, True),
     ("Invalid role", PARAM_CONSUMER_ID, INVALID_ROLES, "UT1234", HTTPStatus.UNAUTHORIZED, True),
     ("Valid no params", None, STAFF_ROLES, "UT1234", HTTPStatus.OK, True),
     ("Valid date params", PARAMS_DATE_VALID, STAFF_ROLES, "UT1234", HTTPStatus.OK, True),
+    ("Valid sort params", PARAMS_SORT_VALID, STAFF_ROLES, "UT1234", HTTPStatus.OK, True),
     ("Valid all params", PARAMS_ALL_VALID, STAFF_ROLES, "UT1234", HTTPStatus.OK, True),
     ("Valid consumer ID no results", PARAM_CONSUMER_ID_NONE, STAFF_ROLES, "UT1234", HTTPStatus.OK, True),
     ("Valid consumer ID", PARAM_CONSUMER_ID, STAFF_ROLES, "UT1234", HTTPStatus.OK, True),

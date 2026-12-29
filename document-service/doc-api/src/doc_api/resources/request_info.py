@@ -41,6 +41,8 @@ class RequestInfo:
     page_number: int = 1
     description: str = None
     request_data: dict = None
+    sort_criteria_name: str = None
+    sort_direction: str = None
 
     def __init__(self, request_type: str, request_path: str, doc_type: str, doc_storage_type):
         """Set common base initialization."""
@@ -79,4 +81,8 @@ class RequestInfo:
         # Files are always saved as PDF: using the original file extension may mess up the download.
         if self.consumer_filename and not self.consumer_filename.lower().endswith(DEFAULT_FILE_EXTENSION):
             info["consumerFilename"] = self.consumer_filename + DEFAULT_FILE_EXTENSION
+        if self.sort_criteria_name:
+            info["sortCriteriaName"] = self.sort_criteria_name
+        if self.sort_direction:
+            info["sortDirection"] = self.sort_direction
         return info

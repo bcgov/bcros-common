@@ -69,6 +69,9 @@ PARAM_DESCRIPTION = "description"
 PARAM_DOCUMENT_TYPE = "documentType"
 PARAM_DOCUMENT_CLASS = "documentClass"
 PARAM_PAGE_NUMBER = "pageNumber"
+PARAM_SORT_DIRECTION = "sortDirection"
+PARAM_SORT_CRITERIA = "sortCriteriaName"
+
 STAMP_CONFIG_DEFAULT_KEY = "DEFAULT"
 
 TO_STORAGE_TYPE = {
@@ -297,6 +300,8 @@ def get_request_info(req: request, info: RequestInfo, staff: bool = False) -> Re
         info.page_number = req.args.get(PARAM_PAGE_NUMBER)
     if req.args.get(PARAM_DOCUMENT_CLASS):
         info.document_class = req.args.get(PARAM_DOCUMENT_CLASS)
+    info.sort_criteria_name = req.args.get(PARAM_SORT_CRITERIA)
+    info.sort_direction = req.args.get(PARAM_SORT_DIRECTION)
     return info
 
 

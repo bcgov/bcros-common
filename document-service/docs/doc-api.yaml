@@ -1873,18 +1873,46 @@ paths:
       tags:
         - searches
       summary: Get information about one or more existing documents by any allowed search parameter.
-      description: '<p>Search for document information using any combination of search parameters. The most recent 100 consumer document IDs are returned as well as a count of the number of document IDs that match the search criteria. If the count is more than 100 the pageNumber parameter can be used to retrieve the next set of results. The pageNumber value starts with 1 and increments by 1. If omitted the first 100 results are returned.</p><p>The search parameters are<ul><li>documentClass</li><li>documentType</li><li>consumerDocumentId</li><li>consumerIdentifier</li><li>queryStartDate and queryEndDate</li><li>consumerFilename</li></ul><p>The documentURL is not returned. A subsequent GET /searches/{documentClass} request using either consumerDocumentId, consumerIdentifier, or documentServiceId query parameters is required to download the document(s).</p><p>Searching by consumerDocumentId, consumerIdentifier, and consumerFilename includes partial matching/wildcard matching on the start of the parameter value.</p>'
+      description: '<p>Search for document information using any combination of search parameters. The most recent 100 consumer document IDs are returned as well as a count of the number of document IDs that match the search criteria. If the count is more than 100 the pageNumber parameter can be used to retrieve the next set of results. The pageNumber value starts with 1 and increments by 1. If omitted the first 100 results are returned.</p><p>The search parameters are<ul><li>documentClass</li><li>documentType</li><li>consumerDocumentId</li><li>consumerIdentifier</li><li>queryStartDate and queryEndDate (consumerFilingDate range)</li><li>consumerFilename</li></ul><p>The documentURL is not returned. A subsequent GET /searches/{documentClass} request using either consumerDocumentId, consumerIdentifier, or documentServiceId query parameters is required to download the document(s).</p><p>Searching by consumerDocumentId, consumerIdentifier, and consumerFilename includes partial matching/wildcard matching on the start of the parameter value.</p><p>Two additional parameters are available for sorting the results: sortCriteriaName and sortDirection. Validation reqires both if one is submitted. Sort direction may be one of asc, desc, ascending, descending. The sort criteria name may be one of consumerIdentifier, consumerDocumentId, consumerFilingDate, consumerFilename, documentType, or description.</p>'
       operationId: search-documents
       parameters:
         - $ref: '#/components/parameters/accountId'
         - $ref: '#/components/parameters/documentServiceId'
         - $ref: '#/components/parameters/consumerDocumentId'
         - $ref: '#/components/parameters/consumerIdentifier'
+        - $ref: '#/components/parameters/consumerFilename'
+        - $ref: '#/components/parameters/consumerFilingDate'
         - $ref: '#/components/parameters/pageNumber'
         - $ref: '#/components/parameters/queryDocumentClass'
         - $ref: '#/components/parameters/queryDocumentType'
         - $ref: '#/components/parameters/queryStartDate'
         - $ref: '#/components/parameters/queryEndDate'
+        - name: sortDirection
+          in: query
+          required: false
+          description: The sort direction if both sortDirection and sortCriteriaName are submitted and valid. Either ascending (asc, ascending) or descending (desc, descending).
+          schema:
+            type: string
+            example: desc
+            enum:
+              - asc
+              - ascending
+              - desc
+              - descending
+        - name: sortCriteriaName
+          in: query
+          required: false
+          description: The property name to sort on if both sortDirection and sortCriteriaName are submitted and valid. May be one of consumerIdentifier, consumerDocumentId, consumerFilingDate, consumerFilename, documentType, description.
+          schema:
+            type: string
+            example: consumerIdentifier
+            enum:
+              - consumerIdentifier
+              - consumerDocumentId
+              - consumerFilingDate
+              - consumerFilename
+              - documentType
+              - description
       responses:
         '200':
           description: Ok

@@ -51,6 +51,24 @@ TEST_DATA_SEARCH_FILTER = [
     ('SOCIETY', None, '2024-09-01', '2024-09-02', None, '2143', None, True),
     ('CORP', None, None, None, None, None, 'change of add', True)
 ]
+# testdata pattern is ({criteria}, {direction}, {sort_clause})
+TEST_DATA_SEARCH_SORT = [
+    (None, None, search_utils.SEARCH_SORT_DEFAULT),
+    (None, "asc", search_utils.SEARCH_SORT_DEFAULT),
+    ("consumerIdentifier", None, search_utils.SEARCH_SORT_DEFAULT),
+    ("consumerIdentifier", "asc", " ORDER BY d2.consumer_identifier ASC"),
+    ("consumerIdentifier", "descending", " ORDER BY d2.consumer_identifier DESC"),
+    ("consumerDocumentId", "ascending", " ORDER BY d2.consumer_document_id ASC"),
+    ("consumerDocumentId", "desc", " ORDER BY d2.consumer_document_id DESC"),
+    ("consumerFilingDate", "asc", " ORDER BY d2.consumer_filing_date ASC"),
+    ("consumerFilingDate", "desc", " ORDER BY d2.consumer_filing_date DESC"),
+    ("consumerFilename", "asc", " ORDER BY d2.consumer_filename ASC"),
+    ("consumerFilename", "desc", " ORDER BY d2.consumer_filename DESC"),
+    ("documentType", "asc", " ORDER BY d2.document_type ASC"),
+    ("documentType", "desc", " ORDER BY d2.document_type DESC"),
+    ("description", "asc", " ORDER BY d2.description ASC"),
+    ("description", "desc", " ORDER BY d2.description DESC"),
+]
 
 
 @pytest.mark.parametrize("page_num,expected_offset", TEST_DATA_PAGE_SIZE)
@@ -83,9 +101,9 @@ def test_build_search_filter(session, doc_class, doc_type, start_dt, end_dt, con
     else:
         assert query.find(search_utils.SEARCH_FILTER_DOC_TYPE) == -1
     if start_dt and end_dt:
-        assert query.find(search_utils.SEARCH_FILTER_CREATE_DATE) != -1
+        assert query.find(search_utils.SEARCH_FILTER_FILING_DATE) != -1
     else:
-        assert query.find(search_utils.SEARCH_FILTER_CREATE_DATE) == -1
+        assert query.find(search_utils.SEARCH_FILTER_FILING_DATE) == -1
     if cons_id:
         assert query.find(search_utils.SEARCH_FILTER_CONS_ID_PARTIAL) != -1
     else:
@@ -203,3 +221,13 @@ def test_get_docs_by_dates(session, doc_class, start_offset, doc_type, cons_id, 
             assert "documentURL" not in result
             assert 'description' in result
             assert 'documentExists' in result
+
+
+@pytest.mark.parametrize("criteria,direction,sort_clause", TEST_DATA_SEARCH_SORT)
+def test_build_search_sort(session, criteria, direction, sort_clause):
+    """Assert that building the optional search sort clause from search parameters works as expected."""
+    info: RequestInfo = RequestInfo(None, "NA", None, "NA")
+    info.sort_criteria_name = criteria
+    info.sort_direction = direction
+    test_clause = search_utils.build_sort_clause(info)
+    assert test_clause == sort_clause
